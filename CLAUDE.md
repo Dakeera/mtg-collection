@@ -14,7 +14,7 @@ A Magic: The Gathering collection and deck tracker, shipped as TWO versions from
 - One push updates both: the web site and the APK are built and published together by the same GitHub Actions run.
 
 ## Separate from PokeDeckMaster (owner rule, 3 Dec 2026)
-- PokeDeckMaster (Dakeera/pokemon-collection) was built from this app's design but is a completely separate app: no crossover in either direction. `fxOpenFile` refuses its files (`game:'ptcg'` / `kind:'ptcg-…'`) and `fxOpenLink` refuses its deck links (code prefix `p`/`P`, `/pokemon-collection/` address). Never add code that reads PokeDeckMaster files, links or `ptcg_*` storage.
+- PokeDeckMaster (Dakeera/pokemon-collection) was built from this app's design but is a completely separate app: no crossover in either direction. `fxOpenFile` refuses its files and `fxOtherApp` points the user to PokeDeckMaster instead (link → its deck page, file → how to open it there) (`game:'ptcg'` / `kind:'ptcg-…'`) and `fxOpenLink` refuses its deck links (code prefix `p`/`P`, `/pokemon-collection/` address). Never add code that reads PokeDeckMaster files, links or `ptcg_*` storage.
 
 ## Working agreements
 - Never push to GitHub without the owner's approval of the change first.
