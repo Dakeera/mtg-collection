@@ -138,6 +138,7 @@ details.g{background:var(--card);border-radius:10px;padding:10px 12px;margin:8px
 <div id="modal" class="modal"><div class="sheet"><button class="x" onclick="tryClose()">✕</button><div id="mbody"></div></div></div><div id="toast"></div>
 <script src="sim.js"></script>
 <script src="features.js"></script>
+<script src="play.js"></script>
 <script>
 /* ---------- In-app confirmation / question window (replaces the phone's plain OK/Cancel boxes; same on web and Android) ----------
    ask(msg) → Promise<true|false>. Lines "OK = …" / "Cancel = …" in the message become the button labels.
@@ -360,14 +361,14 @@ function showCard(name,keep){
   <p class="hint mut">${fxCopiesOn(c)?`Tap the card to see your ${c.qty} copies and their artwork`:artOf(c.name)?'Tap the card to view it full screen':''}</p>${backUrl(c.name)?`<button class="flipbtn" data-flip="${esc(c.name)}">↻ Show back</button>`:''}
   <h2>${esc(c.name)}</h2><div class="tags">${tags.map(x=>`<span>${x.h!==undefined?x.h:esc(x)}</span>`).join('')}</div>
   ${c.leg||!has(c.legal)||/^None/.test(c.legal)?'':`<div class="warn">${esc(c.legal)}</div>`}
-  ${has(c.text)||has(c.keywords)?`<div class="sec"><h4>Rules</h4>${has(c.text)?`<pre>${symHtml(c.text)}</pre>`:''}${has(c.keywords)?`<p class="mut" style="margin:8px 0 0">${esc(c.keywords)}</p>`:''}</div>`:''}${fxKwBox(c)}
+  ${has(c.text)||has(c.keywords)?`<div class="sec"><h4>Rules</h4>${has(c.text)?`<pre>${symHtml(c.text)}</pre>`:''}${has(c.keywords)?`<p class="mut" style="margin:8px 0 0">${esc(c.keywords)}</p>`:''}</div>`:''}${fxKwBox(c)}${plRulingsBox(c)}
   ${fxUnknownBox(c)}${c.custom?'':legalBox(c)}
   <div class="sec"><h4>My collection</h4>${kv('Owned',c.qty)}${has(c.finish)?kv('Finish',esc(c.finish)):''}${c.custom||fxBasic(c)?'':kv('Printing',fxCopiesOn(c)?fxCopiesRow(c):c.set&&c.verified?`${esc(c.setName||'')} · ${esc(c.set.toUpperCase())} #${esc(c.cn||'')} <span style="color:var(--gold)">✓ verified</span>`:'<span class="mut">not verified yet — tap 🎨 to choose your artwork</span>')}${fxPriceRow(c)}</div>
   ${fxSrcBox(c)}
   <div class="sec"><h4>In decks</h4>${u.length?u.map(x=>{const a=x.d.srcs&&x.d.srcs[norm(c.name)],lo=loanedIn(x.d.name,c.name),ms=x.d.miss?fxMissQ(x.d,c.name):0,parts=(a?Object.keys(a).map(s=>`${a[s]} from ${esc(s)}`):[]).concat(lo?[`${lo} borrowed from another deck`]:[]);return kv(esc(x.d.name),'×'+x.q+(parts.length?`<br><span class="mut" style="font-size:12px;font-weight:400">${parts.join(' · ')}</span>`:''))}).join(''):'<span class="mut">Not in any deck</span>'}</div>
   ${acq.length?`<div class="sec"><h4>Added in app</h4>${acq.map(a=>kv(esc(a.date),`${esc(a.source)} ×${a.qty}`)).join('')}</div>`:''}
   ${findCard(c.name)?`<div class="sec"><div class="kv"><span>Copies owned</span><b style="display:flex;align-items:center;gap:12px"><button class="qb" data-q="-1" data-qn="${esc(c.name)}">−</button>${c.qty}<button class="qb" data-q="1" data-qn="${esc(c.name)}">＋</button></b></div></div>`:''}
-  ${isReal(c)?`<button class="pri big" data-pd="${esc(c.name)}">Add to a deck…</button>`:''}</div>`);
+  ${isReal(c)?`<button class="pri big" data-pd="${esc(c.name)}">Add to a deck…</button>`:''}${plWantBtn(c)}</div>`);
 }
 const cardSources=e=>String(e.source||'').split(', ').map(x=>x.trim()).filter(x=>x&&x!=='None');
 async function dropSource(e,src){
@@ -531,11 +532,11 @@ function vDeck(m,i){
   ents.forEach(({e,c})=>{const q=fxMainQ(e);if(!q)return;const k=c.type||'Other';ty[k]=(ty[k]||0)+q;if(!/Land/.test(k))cv[Math.min(7,Math.round(parseFloat(c.cmc)||0))]+=q});
   const mx=Math.max(1,...cv),DF=fxDF(d),fl=fxDFOn(DF),mainE=ents.filter(({e})=>fxMainQ(e)>0||e.d),sideE=ents.filter(({e})=>(e.side||0)>0||e.sd),shown=fl?mainE.filter(({e,c})=>fxDFMatch(DF,c)):mainE;
   m.innerHTML=`<button onclick="fxLeaveDeck()">← Decks</button><h2>${whyIncomplete(d).length?'<span class="star">★</span>':''}${esc(RO?fxDeckTitle(d):d.name)}</h2><div class="tags"><span>${esc(d.format)}</span><span>${n}${t?'/'+t:''} cards</span>${sok||sn?`<span>Side ${sn}/${FXSIDEMAX}</span>`:''}<span>Sleeves: ${sl(sleeveOf(d)?.color||d.sleeve||'—')}</span>${fxDeckValue(d)}${d.commander?`<span>Commander: ${cl(d.commander)}</span>`:''}</div>
-  ${fxEditOn(i)?fxEditView(i)+fxDraftBar(i):`${fxModesBox(i)}${fxDeckSrcBox(i)}${fxLegalBox(i)}${fxIssueBox(i)}${fxMissBox(i)}${loanBox(d)}${t&&n!==t?`<div class="warn">${n<t?`${t-n} cards short of`:`${n-t} over`} the ${t}-card target.</div>`:''}
+  ${fxEditOn(i)?fxEditView(i)+fxDraftBar(i):`${fxModesBox(i)}${fxDeckSrcBox(i)}${fxLegalBox(i)}${fxIssueBox(i)}${fxMissBox(i)}${loanBox(d)}${plDeckBoxes(i)}${t&&n!==t?`<div class="warn">${n<t?`${t-n} cards short of`:`${n-t} over`} the ${t}-card target.</div>`:''}
   <h3>Mana curve <span class="mut" style="font-size:12px">(non-land)</span></h3><div class="curve">${cv.map((v,k)=>`<div class="cvb${DF.mv.includes(k)?' on':''}" onclick="fxDFTog('mv',${k})" title="Show mana value ${k===7?'7+':k}"><i style="height:${v/mx*70}px"></i>${v}<br>${k===7?'7+':k}</div>`).join('')}</div>
   <div class="tags dft">${Object.entries(ty).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<span class="${DF.ty.includes(k)?'on':''}" onclick="fxDFTog('ty',${esc(JSON.stringify(k))})">${esc(k)} ${v}</span>`).join('')}</div>
   <div class="row"><button onclick="fxDeckFind()">🔍 Search deck</button>${fl?'<button onclick="fxDFClear()">✕ Clear filter</button>':''}</div>${fl?`<p class="mut" style="margin:4px 0">Showing <b>${sum(shown.map(x=>x.e))}</b> of ${n} cards · ${esc(fxDFLabel(DF))}</p>`:''}
-  <div class="row" data-rw><button class="pri" onclick="fxEditStart(${i})">✎ Edit deck</button><button class="pri" onclick="fxOptOpen(${i})">✨ Optimize Deck</button></div><div class="row" data-rw><button onclick="fxDeckEdit(${i})">⚙ Deck details</button><button onclick="fxShareDeck(${i})">📤 Share deck</button>${fxGiveBtn(i)}<button class="danger" onclick="delDeck(${i})">Delete deck</button></div>${fxRoDeckBtns(i)}${fxDraftNote(i)}
+  <div class="row" data-rw><button class="pri" onclick="fxEditStart(${i})">✎ Edit deck</button><button class="pri" onclick="fxOptOpen(${i})">✨ Optimize Deck</button></div><div class="row" data-rw><button onclick="fxDeckEdit(${i})">⚙ Deck details</button><button onclick="fxShareDeck(${i})">📤 Share deck</button>${fxGiveBtn(i)}<button class="danger" onclick="delDeck(${i})">Delete deck</button></div>${plDeckBtns(i)}${fxRoDeckBtns(i)}${fxDraftNote(i)}
   <div class="grid">${(shown.length||!fl?'':'<p class="mut">No cards in this deck match the filter.</p>')+shown.map(({e,c})=>tile(c,'×'+fxMainQ(e)+(e.d?` <i class="dl">${e.d>0?'+':'−'}${Math.abs(e.d)}</i>`:'')+(d.miss&&!RO&&fxMissQ(d,e.name)?` <i class="dl" title="missing">🛒${fxMissQ(d,e.name)}</i>`:''))).join('')}</div>
   ${sok||sn?`<h3>Side deck <span class="mut" style="font-size:13px">${sn}/${FXSIDEMAX} · not sleeved${sok?'':` · ${esc(d.format)} has no side deck`}</span></h3>${RO?'':`<p class="mut" style="margin:0 0 6px;font-size:13px" data-rw>Use ✎ Edit deck to add side cards or move cards between the deck and the side deck.</p>`}<div class="grid">${sideE.length?sideE.map(({e,c})=>tile(c,'×'+(e.side||0)+(e.sd?` <i class="dl">${e.sd>0?'+':'−'}${Math.abs(e.sd)}</i>`:''))).join(''):'<p class="mut">No side cards yet.</p>'}</div>`:''}`}
   ${d.tokens.length?`<h3>Deck tokens (${sum(d.tokens)})</h3>${tbl(['Token','Qty','Details'],d.tokens.map(t=>[t.name,t.qty,{h:symHtml(t.text)}]))}`:''}`;
@@ -922,14 +923,15 @@ function mkAIDeck(){
 
 /* ---------- more ---------- */
 function vMore(m){
-  const tabs=[['me','My profile'],['log','Acquisitions'],['swaps','Swap log'],['matchups','Matchups'],['import','Bulk import'],['imphist','Import history'],['others','Other collections'],['formats','Formats'],['sleeves','Sleeves'],['srcs','“Pulled from” names'],['check','Data check'+((D.flags||[]).length?' ('+D.flags.length+')':'')],['edits','Edit log'],['backup','Backup'],...(isNative()?[['updates','App updates']]:[])];
+  const tabs=[['me','My profile'],['log','Acquisitions'],['swaps','Swap log'],['matchups','Matchups'],['import','Bulk import'],['imphist','Import history'],['others','Other collections'],['trade','🤝 Trade helper'],['shop','🛒 Shopping list'],['games','🎲 Game tracker'],['formats','Formats'],['sleeves','Sleeves'],['srcs','“Pulled from” names'],['check','Data check'+((D.flags||[]).length?' ('+D.flags.length+')':'')],['edits','Edit log'],['backup','Backup'],...(isNative()?[['updates','App updates']]:[])];
   let body='';
   if(V.sub==='log')body=D.acq.length?tbl(['Date','Card','Set','Finish','Qty','Pulled from','Price','Notes'],[...D.acq].reverse().map(a=>[a.date,{h:cl(a.name)},String(a.set||'').toUpperCase()+' '+(a.cn||''),a.finish,a.qty,a.source,a.price,a.notes])):'<p class="mut">Cards you add with this app are logged here.</p>';
   if(V.sub==='swaps')body=tbl(['Deck','Section','Card','From / To','Qty','Date','Notes','Status'],D.swaps.map(s=>(r=>(r[2]={h:cl(r[2])},r))([s.deck,s.section.replace(/^Section \w+:\s*/,''),...s.row].map(noEmoji))));
-  if(V.sub==='me')body=fxProfileView();
+  if(V.sub==='me')body=fxProfileView()+plValBox();
+  if(['shop','games','trade'].includes(V.sub))body=plMoreBody(V.sub);
   if(V.sub==='srcs')body=fxSrcMgrView();
   if(V.sub==='updates')body=fxUpdView();
-  if(V.sub==='matchups')body=fxMatchups();
+  if(V.sub==='matchups')body=fxMatchups()+plRealMatchups();
   if(V.sub==='import')body=fxImportView();
   if(V.sub==='imphist')body=fxImpHistPage();
   if(V.sub==='others')body=fxOthersView();
@@ -944,7 +946,7 @@ function vMore(m){
   <div class="row"><button onclick="fxOpenBkFolder()">📂 Open my backups folder</button></div>
   <div class="row"><label class="btn">⬆ Restore from a backup file<input type="file" accept=".json,.sqlite,.db,application/json,application/octet-stream" hidden onchange="importData(this.files[0])"></label></div><button class="danger" onclick="resetData()">Erase everything on this device</button>${autoBox()}<p class="mut" id="ver" style="margin-top:18px"></p>`;
   /* More menu in groups; once a page is open the groups fold into one row so the page starts near the top */
-  const T=Object.fromEntries(tabs),GR=[['My stuff',['me','backup','sleeves',...(isNative()?['updates']:[])]],['Tools',['import','imphist','srcs','check','matchups','formats']],['History',['log','swaps','edits']],['Other people',['others']]];
+  const T=Object.fromEntries(tabs),GR=[['Play',['games','shop']],['My stuff',['me','backup','sleeves',...(isNative()?['updates']:[])]],['Tools',['import','imphist','srcs','check','matchups','formats']],['History',['log','swaps','edits']],['Other people',['others','trade']]];
   const btn=k=>T[k]?`<button class="${V.sub===k?'on':''}" onclick="V.sub='${k}';render();scrollTo(0,0)">${T[k]}</button>`:'';
   m.innerHTML=`<h2>More</h2>${V.sub&&T[V.sub]?`<div class="row" style="align-items:center;margin-bottom:6px"><button onclick="V.sub='';render();scrollTo(0,0)" style="flex:0 0 auto">‹ All options</button><b style="flex:1;font-size:17px">${T[V.sub]}</b></div>`:GR.map(([g,ks])=>`<div class="mgrp"><h4>${g}</h4><div class="chips">${ks.map(btn).join('')}</div></div>`).join('')}${body}`;
   if(V.sub==='backup'){checkPersist();autoRefresh();appVersion()}

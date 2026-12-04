@@ -767,7 +767,7 @@ async function fxRecover(j,mode){if(mode==='mine'&&!(await ask(`Replace your cur
   normSources();IDX=null;DRAFT=null;V.noWelcome=0;save();render();fetchArt();toast(mode==='recover'?'Collection recovered — friends will be asked to trust your new signature':'Done')}
 function fxFriendIndex(rec,del){const F=RO?(MINE.D.friends=MINE.D.friends||[]):(D.friends=D.friends||[]),i=F.findIndex(x=>x.uid===rec.uid);if(del){if(i>=0)F.splice(i,1)}else if(!rec.sep&&!rec.link){const e={uid:rec.uid,name:rec.name,pub:rec.pub||null};i>=0?F[i]=e:F.push(e)}if(!RO)save()}
 async function fxSaveFriend(j,status,opt){await ocLoad();const ex=opt.separate?null:OC.find(r=>r.uid===j.uid&&!r.sep&&!!r.link===!!opt.link),nick=((D.friends||[]).find(x=>x.uid===j.uid)||{}).name;
-  let data={cards:j.cards,decks:j.decks,owner:j.name,updated:j.updated,customImgs:j.customImgs||{}},msg='';
+  let data={cards:j.cards,decks:j.decks,owner:j.name,updated:j.updated,customImgs:j.customImgs||{},wants:j.wants||[]},msg='';
   if(j.scope==='deck'&&ex){data=JSON.parse(JSON.stringify(ex.data));j.decks.forEach(d=>{const i=data.decks.findIndex(x=>x.name===d.name);i>=0?data.decks[i]=d:data.decks.push(d)});data.customImgs=Object.assign(data.customImgs||{},j.customImgs||{});j.cards.forEach(c=>{const i=data.cards.findIndex(x=>norm(x.name)===norm(c.name));if(i<0)data.cards.push(c);else if(ex.partial)data.cards[i]=c});msg=`Deck “${j.decks[0].name}” added to ${ex.name}`}
   else if(ex){const o=new Set(ex.data.cards.map(c=>norm(c.name))),n=new Set(j.cards.map(c=>norm(c.name))),add=[...n].filter(x=>!o.has(x)).length,rem=[...o].filter(x=>!n.has(x)).length,dd=j.decks.length-ex.data.decks.length;
     msg=`${ex.name} updated: ${add?'+'+add+' ':''}${rem?'−'+rem+' ':''}${add||rem?'card titles':'no card changes'}${dd?`, ${dd>0?'+':''}${dd} deck${Math.abs(dd)===1?'':'s'}`:''}`}
@@ -848,6 +848,7 @@ async function fxShareData(scope,i){const keep=['name','colors','cost','cmc','ty
   let decks=D.decks.map(d=>({name:d.name,format:d.format,commander:d.commander||'',cards:d.cards.map(e=>({name:e.name,qty:e.qty,finish:e.finish||'Normal',...(e.side>0?{side:e.side}:{})})),tokens:d.tokens||[]})),cards=D.cards;
   if(scope==='deck'){decks=[decks[i]];const s=new Set(decks[0].cards.map(e=>norm(e.name)));cards=cards.filter(c=>s.has(norm(c.name)))}
   const body={kind:'mtg-share',v:1,scope,uid:D.uid,name:D.owner||'Collection',updated:D.updated||Date.now(),pub:D.keys?D.keys.pub:null,cards:cards.map(c=>{const o={};keep.forEach(k=>{if(c[k]!=null)o[k]=c[k]});return o}),decks};
+  if(scope!=='deck'&&(D.wants||[]).length)body.wants=D.wants.map(w=>({name:w.name,qty:w.qty}));
   const im={};cards.forEach(c=>{if(c.custom&&CIMG[c.name])im[c.name]=CIMG[c.name]});if(Object.keys(im).length)body.customImgs=im;
   const txt=JSON.stringify(body),sig=await fxSign(txt);return JSON.stringify(Object.assign(JSON.parse(txt),{sig}))}
 async function fxSend(text,name){const blob=new Blob([text],{type:'application/json'});
@@ -1929,7 +1930,7 @@ function fxUpdView(){const c=UPDST.cur;if(!c)fxUpdCur().then(()=>{if(V.sub==='up
   <div class="row"><button class="pri" onclick="fxUpdCheck(true)" ${UPDST.busy?'disabled':''}>${UPDST.busy?'Checking…':'🔄 Check for updates'}</button>${UPD?`<button class="pri" onclick="fxUpdRun()">⬆ Update to 1.${UPD.n}</button>`:''}</div>
   ${UPD?`<p class="mut" style="font-size:12px">Released ${esc(UPD.date)} · ${UPD.size?(UPD.size/1048576).toFixed(1)+' MB':''}. <button style="padding:3px 9px" onclick="fxUpdBackup()">💾 Back up first</button></p>`:''}
   <details class="g"><summary>How updating works</summary><p class="mut">The app downloads the new version from this project’s GitHub page and opens Android’s install screen — Android always asks you to tap Install; no app can update itself silently. The first time, Android also asks you to allow “Install unknown apps” for MtG DeckMaster. Updates are signed with the same key as your current app, so your collection stays where it is.</p></details>`}
-async function fxWebHash(){const h=[];for(const f of ['index.html','features.js','sim.js']){const r=await fetch(f,{cache:'no-store'});if(!r.ok)throw 0;h.push(await r.text())}const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(h.join('\u0000')));return fxB64(d)}
+async function fxWebHash(){const h=[];for(const f of ['index.html','features.js','sim.js','play.js']){const r=await fetch(f,{cache:'no-store'});if(!r.ok)throw 0;h.push(await r.text())}const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(h.join('\u0000')));return fxB64(d)}
 async function fxWebCheck(){if(isNative()||WEBUPD||!/^https?:/.test(location.protocol))return;try{const h=await fxWebHash();if(WEBH==null){WEBH=h;return}if(h!==WEBH){WEBUPD=true;render()}}catch(e){}}
 function fxUpdStart(){if(isNative()){const last=+(localStorage.getItem(FX_UPDK)||0);if(Date.now()-last>20*3600e3)setTimeout(()=>fxUpdCheck(false),4000);return}
   fxWebCheck();setInterval(fxWebCheck,30*60e3);document.addEventListener('visibilitychange',()=>{if(!document.hidden)fxWebCheck()})}
