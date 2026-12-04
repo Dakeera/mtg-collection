@@ -91,7 +91,7 @@ function plGDraw(){const g=PLG,el=$('#plg');if(!g||!el)return;const P=g.players;
     ${Object.keys(p.ctr).map(k=>`<div class="plc"><span>${esc(k)}</span><button onclick="plCt(${i},${esc(JSON.stringify(k))},-1)">−</button><b>${p.ctr[k]}</b><button onclick="plCt(${i},${esc(JSON.stringify(k))},1)">＋</button></div>`).join('')}
     <div class="plbar" style="justify-content:center;margin-top:4px"><button style="font-size:12px;padding:4px 8px" onclick="plCtNew(${i})">＋ Counter</button><button style="font-size:12px;padding:4px 8px" onclick="plGone(${i})">${p.gone?'↺ Back in':'🏳 Out'}</button></div></div>`).join('')}</div>
   <p class="mut" style="font-size:12px;margin:2px 0 8px">A player is out at 0 life, 10 poison or 21 commander damage from one commander. Commander damage also takes life. Everything is kept on this device until you end the game, even if you close the app.</p>
-  <div class="row"><button class="pri" onclick="plGEnd()">🏁 End game & record result</button></div><div class="row"><button onclick="closeM()">Hide (keep playing later)</button><button class="danger" onclick="plGDiscard()">Discard game</button></div>`}
+  <div class="row"><button class="pri" onclick="plGEnd()">🏁 End game & record result</button></div><div class="row"><button onclick="closeM()">Hide (keep playing later)</button><button class="danger" onclick="plGDiscard()">End without saving</button></div>`}
 function plL(i,n){const p=PLG.players[i];p.life+=n;plGSave();plGDraw()}
 function plCt(i,k,n){const p=PLG.players[i];if(k==='poison')p.poison=Math.max(0,p.poison+n);else{p.ctr[k]=Math.max(0,(p.ctr[k]||0)+n)}plGSave();plGDraw()}
 function plCd(i,j,n){const p=PLG.players[i],v=Math.max(0,(p.cd[j]||0)+n);if(v!==(p.cd[j]||0)){p.life-=v-(p.cd[j]||0);p.cd[j]=v}plGSave();plGDraw()}
@@ -100,11 +100,11 @@ function plGone(i){const p=PLG.players[i];p.gone=!p.gone;plGSave();plGDraw()}
 function plGTurn(){const g=PLG,n=g.players.length;let a=g.act;for(let k=0;k<n;k++){a=(a+1)%n;if(!plGOut(g.players[a]))break}if(a<=g.act)g.turn++;g.act=a;plGSave();plGDraw()}
 function plRoll(n){const g=PLG,r=n===0?(Math.random()<.5?'🪙 Heads':'🪙 Tails'):n<0?`🎯 ${g.players[Math.floor(Math.random()*g.players.length)].name} goes first`:`🎲 d${n}: ${1+Math.floor(Math.random()*n)}`;
   if(n<0){const k=g.players.findIndex(p=>r.includes(p.name+' goes'));if(k>=0)g.act=k}g.roll=r;plGSave();plGDraw()}
-async function plGDiscard(){if(!(await ask('Discard this game?\n\nNothing is recorded.\n\nOK = Discard\nCancel = Keep playing')))return;PLG=null;plGSave();closeM();toast('Game discarded');if(V.view==='more')render()}
+async function plGDiscard(){if(!(await ask('End this game without saving it?\n\nThe game is closed and nothing goes into your game record, so this is the way to try out the tracker.\n\nOK = End without saving\nCancel = Keep playing')))return;PLG=null;plGSave();closeM();toast('Game ended — nothing was saved');if(V.view==='more')render()}
 function plGEnd(){const g=PLG,alive=g.players.map((p,i)=>i).filter(i=>!plGOut(g.players[i]));
   $('#plg').innerHTML=`<h3>🏁 Who won?</h3>${alive.length===1?`<p class="mut">${esc(g.players[alive[0]].name)} is the only player left.</p>`:''}
   <div class="row" style="flex-direction:column">${g.players.map((p,i)=>`<button class="${alive.length===1&&alive[0]===i?'pri':''}" onclick="plGSaveRes(${i})">🏆 ${esc(p.name)}${p.deck?` <span class="mut">(${esc(p.deck)})</span>`:''}</button>`).join('')}<button onclick="plGSaveRes(-1)">🤝 Draw</button></div>
-  <div class="f"><label>Notes (optional)</label><input id="plnote" placeholder="e.g. won with a big Overrun turn"></div><div class="row"><button onclick="plGDraw()">← Back to the game</button></div>`}
+  <div class="f"><label>Notes (optional)</label><input id="plnote" placeholder="e.g. won with a big Overrun turn"></div><div class="row"><button onclick="plGDraw()">← Back to the game</button><button class="danger" onclick="plGDiscard()">End without saving</button></div>`}
 async function plGSaveRes(w){const g=PLG,note=($('#plnote')||{}).value||'',me=g.players.find(p=>p.me);
   const res=w<0?'a draw':g.players[w].me?'a win for you':`a win for ${g.players[w].name}`;
   if(!(await ask(`Save this game to your game record?\n\n${g.fmt}, ${g.turn} turns, ${res}.${me&&me.deck?`\nYour deck: ${me.deck}`:'\nYou didn’t pick a deck, so it only counts in your overall record.'}\n\nOK = Save game\nCancel = Back`)))return;
