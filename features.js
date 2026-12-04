@@ -196,13 +196,14 @@ async function fxDraftSave(opt){opt=opt||{};
     let left=n;d.cards.filter(e=>norm(e.name)===norm(x.name)).forEach(e=>{const k=Math.min(left,e.qty);e.qty-=k;left-=k});d.cards=d.cards.filter(e=>e.qty>0)});
   try{reconcileLoans()}catch(e){}
   // 2) additions: free copies come from the collection (by set); the rest are borrowed from other decks
-  adds.forEach(x=>{const n=x.qty-x.base,c=findCard(x.name);
-    if(!c)put(inG,'Not in your collection',n,x.name);
+  const buy=opt.buy||{},toBuy=(nm,q)=>{const b=buy[norm(nm)];q=b?Math.min(q,b.q):0;if(!q)return 0;b.q-=q;put(inG,FXBUYG,q,nm);(d.miss=d.miss||[]).push({name:nm,qty:q,why:'buy',st:'missing',at:today(),usd:b.usd||0});return q};
+  adds.forEach(x=>{const n=x.qty-x.base,c=findCard(x.name),b=buy[norm(x.name)];
+    if(!c){const q=toBuy(b?b.c.name:x.name,n);if(n-q>0)put(inG,'Not in your collection',n-q,x.name)}
     else if(c.type==='Basic Land'){}
     else{const pl=planCard(c,n,others);
       pl.from.forEach(f=>{makeLoan(c.name,f.q,f.deck,d.name);put(inG,'From deck: '+f.deck,f.q,c.name)});
-      if(pl.short>0)put(inG,'Not enough copies — you own fewer than the deck lists',pl.short,c.name)}
-    const e=d.cards.find(e=>norm(e.name)===norm(x.name));e?e.qty+=n:d.cards.push({name:c?c.name:x.name,qty:n,finish:c?.finish||'Normal'})});
+      if(pl.short>0){const q=toBuy(c.name,pl.short);if(pl.short-q>0)put(inG,'Not enough copies — you own fewer than the deck lists',pl.short-q,c.name)}}
+    const e=d.cards.find(e=>norm(e.name)===norm(x.name));e?e.qty+=n:d.cards.push(Object.assign({name:c?c.name:b?b.c.name:x.name,qty:n,finish:c?.finish||'Normal'},!c&&b?{type:b.c.type,cmc:b.c.cmc,colors:b.c.colors}:{}))});
   all.forEach(x=>{const es=d.cards.filter(e=>norm(e.name)===norm(x.name));let s=Math.max(0,x.side||0);es.forEach(e=>{const k=Math.min(s,e.qty);if(k)e.side=k;else delete e.side;s-=k})});
   if(d.miss){d.miss.forEach(m=>{const have=sum(d.cards.filter(e=>norm(e.name)===norm(m.name)));m.qty=Math.min(m.qty,have)});d.miss=d.miss.filter(m=>m.qty>0);if(!d.miss.length)delete d.miss}
   DRAFT=null;V.dedit=null;save();fxOverrideAuto(i);render();fxInvShow(i,before,inG,outG,lines,opt.by)}
@@ -1473,7 +1474,19 @@ function aiNameIdeas(r){const out=[],add=n=>{n=String(n||'').replace(/\s+/g,' ')
   return out.slice(0,6).map(n=>{let x=n,k=2;while(D.decks.some(d=>d.name.toLowerCase()===x.toLowerCase()))x=`${n} ${k++}`;return x})}
 /* Synergy (owner request after a casual deck got Command Tower): commander-only cards never reach a deck without a commander, every card in the prompt lists carries a short rules-text summary so the AI can see what it does, and both prompts carry the same deck-quality rules */
 const fxCmdOnly=c=>/\bcommander\b|command zone/i.test(String(c&&c.text||'').replace(/\([^)]*\)/g,''))||/^Command Tower$/i.test(c&&c.name||'');
-const fxTxtShort=c=>{const t=String(c.text&&c.text!=='None'?c.text:'').replace(/\([^)]*\)/g,'').replace(/\s*\n\s*/g,'; ').replace(/\s+/g,' ').trim();return t.length>90?t.slice(0,87)+'…':t};
+const fxTxtShort=(c,max)=>{const t=String(c.text&&c.text!=='None'?c.text:'').replace(/\([^)]*\)/g,'').replace(/\s*\n\s*/g,'; ').replace(/\s+/g,' ').trim();max=max||90;return t.length>max?t.slice(0,max-1)+'…':t};
+/* Cards that matter for the goal / theme get their full rules text in the prompt (owner report: Optimize misread a tutor because its text was cut at 90 characters) */
+const FXGOALSYN=[[/fetch|tutor|search|find|toolbox|combo/i,/search(?:es)? (?:your|their|its owner['’]s) library|reveal .{0,30}until/i],[/ramp|mana|accelerat/i,/add \{|add one mana|add .{0,12}mana|search your library for .{0,40}land|put .{0,30}lands? .{0,30}onto the battlefield/i],
+  [/draw|card advantage|run(?:s)? out|refill|gas/i,/draw|look at the top|exile the top .{0,40}you may play/i],[/remov|kill|destroy|exile|interact|answer/i,/destroy target|exile target|damage to (?:any target|target)|counter target|gets -\d/i],
+  [/wipe|sweep|board ?clear/i,/destroy all|exile all|damage to each|all creatures get -/i],[/token|go wide|swarm/i,/token/i],[/\+1\/\+1|counters?\b|proliferat/i,/counter/i],[/sacrific|aristocrat|dies/i,/sacrifice|dies/i],
+  [/graveyard|reanimat|recur|mill|dredge/i,/graveyard|mill/i],[/life ?gain|lifelink|gain life/i,/gain .{0,12}life|lifelink/i],[/protect|hexproof|indestruct|shield/i,/hexproof|indestructible|protection from|ward|phase out/i],
+  [/discard|hand ?attack/i,/discard/i],[/burn|damage|ping/i,/damage/i],[/evasi|flying|unblock/i,/flying|can['’]t be blocked|menace|trample|shadow/i],[/control|counterspell/i,/counter target|return target .{0,30}to its owner['’]s hand|tap target/i],
+  [/aggro|fast|haste/i,/haste|double strike|first strike/i],[/blink|flicker|etb|enters/i,/exile .{0,40}return .{0,40}battlefield|enters/i],[/steal|theft|copy|clone/i,/gain control|copy|becomes a copy/i],[/extra turn/i,/extra turn/i],[/landfall|lands? matter/i,/landfall|whenever a land/i],[/spell|instant|sorcer|storm|prowess/i,/instant|sorcery|noncreature spell/i]];
+const FXGOALSTOP=new Set('mana value card turn game games cost costs slow fast good bad strong weak power about after again also always better build cards could deck does doesn each every from have help into just keep like look looking make more most much need only other play plays playing really should some strategy than that their them then there these they thing think this those want with would your very when what which while'.split(' '));
+function fxGoalRel(goal){const g=String(goal||'');if(!g.trim())return ()=>false;const R=FXGOALSYN.filter(([a])=>a.test(g)).map(x=>x[1]),W=[...new Set((g.toLowerCase().match(/[a-z][a-z'’-]{3,}/g)||[]).filter(w=>!FXGOALSTOP.has(w)))].map(w=>w.replace(/(ies|es|s)$/,''));
+  let k=0;return c=>{if(k>=300)return false;const t=String(c.text||'').replace(/\([^)]*\)/g,' '),h=(c.name+' '+(c.type||'')+' '+(c.subtype||'')+' '+t).toLowerCase();const y=R.some(r=>r.test(t))||W.some(w=>w.length>=4&&h.includes(w));if(y)k++;return y}}
+/* one row's text: full (≤320) for cards in the deck or relevant to the goal, a short summary otherwise */
+const fxPromptTxt=(c,full)=>{const t=fxTxtShort(c,full?320:90);return t?' | '+t:''};
 const fxLandGoal=n=>n<=40?'16–17':n<=60?'22–25':n<=80?'30–32':'35–38';
 function fxQualityRules(F,n,cols){return `DECK QUALITY (important — every card must earn its place):
 - Every card must be useful in a ${F.k} game.${F.cmd?'':' This deck has NO commander, so never include cards that refer to a commander or the command zone (e.g. Command Tower, Arcane Signet, Commander’s Sphere) — they do nothing here.'}
@@ -1482,7 +1495,13 @@ function fxQualityRules(F,n,cols){return `DECK QUALITY (important — every card
 - Curve: mostly 1–3 mana spells, some 4s, only a few at 5+ unless the theme is ramp.
 - Include some interaction (removal) and card advantage when the collection allows it.
 - Use the rules text given for each card to judge what it really does; don’t guess from the name.
-- In the explanation after ---, name the main synergies.`}
+- In the explanation after ---, name the main synergies.
+
+READING CARDS (important — check the exact wording before you count a card toward the plan):
+- Search / tutor (“fetch”) effects: check exactly WHAT they can find (card type, subtype, mana value or power limits, “basic land”), WHERE it goes (hand, battlefield, top of library, graveyard) and what it costs. A card that searches for a creature can’t find an instant or sorcery; “mana value 3 or less” can’t find expensive cards; a land fetch only finds lands. For a tutor plan, decide first which targets are worth finding, then only pick tutors that can really fetch those targets.
+- Check conditions and limits (“only as a sorcery”, “if you control…”, “other”, “nontoken”, “opponent”, “until end of turn”, “each player”) and drawbacks that could hurt this deck.
+- Don’t build chains that need several steps unless every step works as written with cards in this list.
+- Before answering, re-check every card you put in: what does it actually do in THIS deck, and does it serve the goal?`}
 let OPT={};
 function fxOptOpen(i){if(RO)return;if(DRAFT&&DRAFT.deck===i&&fxDraftDirty())return toast('Save or discard your unsaved deck changes first');DRAFT=null;
   if(OPT.deck!==i||OPT.dname!==D.decks[i].name)OPT={deck:i,dname:D.decks[i].name,goal:'',colors:[],legal:'',own:true,noDecks:false,from:{},side:fxSideN(D.decks[i].cards)>0,reply:'',res:null,step:'',err:''};
@@ -1527,10 +1546,10 @@ function fxOptView(m,i){const d=D.decks[i],F=dfmt(d.format),L=d.cards,tot=fxMain
   if(OPT.res)fxOptPrev()}
 function fxOptPrompt(){const i=OPT.deck,d=D.decks[i],F=dfmt(d.format),al=optAllowed(),cc=optCols(d,F),cmdC=F.cmd&&d.commander&&findCard(d.commander),inDeck={},tot=fxMainN(d.cards);
   d.cards.forEach(e=>{const k=norm(e.name);inDeck[k]=(inDeck[k]||0)+e.qty});
-  const desc=c=>`${c.type} | ${c.colors} | MV ${c.cmc}`,txt=c=>{const t=fxTxtShort(c);return t?' | '+t:''};
-  const deckRows=d.cards.filter(e=>fxMainQ(e)>0).map(e=>{const c=findCard(e.name);return `${fxMainQ(e)} ${e.name}${c?' | '+desc(c)+txt(c):''}`}),sideRows=d.cards.filter(e=>e.side>0).map(e=>{const c=findCard(e.name);return `${e.side} ${e.name}${c?' | '+desc(c):''}`}),sok=fxSideOK(d)&&!!OPT.side;
+  const desc=c=>`${c.type} | ${c.colors} | MV ${c.cmc}`,rel=fxGoalRel(OPT.goal),dc=e=>findCard(e.name)||(e.type?{name:e.name,type:e.type,colors:e.colors||'',cmc:e.cmc||0,text:''}:null);
+  const deckRows=d.cards.filter(e=>fxMainQ(e)>0).map(e=>{const c=dc(e);return `${fxMainQ(e)} ${e.name}${c?' | '+desc(c)+fxPromptTxt(c,true):''}`}),sideRows=d.cards.filter(e=>e.side>0).map(e=>{const c=dc(e);return `${e.side} ${e.name}${c?' | '+desc(c)+fxPromptTxt(c,true):''}`}),sok=fxSideOK(d)&&!!OPT.side;
   const rows=D.cards.filter(c=>isReal(c)&&optLegal(c,F)&&!(F.leg&&c.custom)&&(F.cmd||!fxCmdOnly(c))&&(!cc.cols.length||okColor(c,cc.cols)))
-    .map(c=>({c,a:Math.min(aiAvail(c,al),Math.max(0,copyCap(c,F)-(inDeck[norm(c.name)]||0)))})).filter(x=>x.a>0).map(({c,a})=>`${c.name} | ${desc(c)} | available ${a}${txt(c)}`);
+    .map(c=>({c,a:Math.min(aiAvail(c,al),Math.max(0,copyCap(c,F)-(inDeck[norm(c.name)]||0)))})).filter(x=>x.a>0).map(({c,a})=>`${c.name} | ${desc(c)} | available ${a}${fxPromptTxt(c,rel(c))}`);
   const legal=F.leg?F.k:OPT.legal?(FMTS.find(x=>x[0]===OPT.legal)||[])[1]:'';
   return `You are an expert Magic: The Gathering deck builder. Improve my existing ${F.k} deck. Follow the official ${F.k} deck-building rules exactly.
 Deck rules: ${fmtRuleText(F)}${F.prompt?' '+F.prompt:''}
@@ -1540,7 +1559,7 @@ ${fxQualityRules(F,F.n||tot,cc.cols)}
 Goal: ${OPT.goal.trim()||'Review the cards available in my collection and the cards already in my deck, and find a more optimal build: better synergy, a smoother mana curve, the right number of lands and better card quality. Only change what clearly improves the deck.'}
 Format legality: ${legal?'only cards legal in '+legal+' (the list below is already filtered; a card marked restricted may appear only once)':'none — any card is fine'}
 Colors: ${cc.cols.length?(cmdC?'only cards inside the '+(F.cmdLabel||'commander').toLowerCase()+'’s color identity: ':'stay within ')+cc.cols.map(x=>CLRN[x]).join(', ')+(cmdC?'':' (colorless cards and lands are fine)'):'any'}
-${OPT.own?'New cards must come ONLY from MY AVAILABLE CARDS below, spelled exactly as listed, never more copies than "available".':'Prefer cards from MY AVAILABLE CARDS below; you may suggest a few cards I do not own — put * at the end of those lines (I would have to get them first).'}
+${OPT.own?'New cards must come ONLY from MY AVAILABLE CARDS below, spelled exactly as listed, never more copies than "available".':`CARDS I DON’T OWN ARE ALLOWED: I want the best cards for this goal, not only my own. Use cards from MY AVAILABLE CARDS when they do the job about as well, but whenever a card I don’t own (or more copies than "available") would clearly serve the goal better, suggest it — I will buy it. Mark every such line with * at the end (e.g. "IN 1 Some Card *"). These must be real, existing paper Magic cards, spelled exactly as on Scryfall${legal?', legal in '+legal:''}, inside the colors above, and follow the copy limit. Use the same card-reading care for them as for my cards.`}
 DECK SIZE: the deck has ${tot} cards now and must have EXACTLY ${F.n||tot} after your changes: ${tot} − (cards you take OUT) + (cards you put IN) = ${F.n||tot}. Check this sum before answering.${fxSideOK(d)&&!sok?' Do NOT change the side deck — no SIDE lines.':''}
 
 OUTPUT FORMAT: list only the changes, one per line:
@@ -1549,7 +1568,7 @@ IN <quantity> <card name>    (a card to put into the deck)${sok?`
 SIDE OUT <quantity> <card name>   (take a card out of the side deck)
 SIDE IN <quantity> <card name>    (put a card into the side deck)
 The side deck (sideboard) holds 1 to ${FXSIDEMAX} cards for tough matchups and is not counted in the deck size; the copy limit counts deck + side deck together. To move a card between the deck and the side deck, use OUT + SIDE IN (or SIDE OUT + IN) for the same card.`:''}
-No headings or bullets. Then write a line containing only --- and explain the changes and why they help (under 200 words).
+No headings or bullets. Then write a line containing only --- and explain the changes: for every card you put in, one short line saying what it does for the goal (for a tutor, which target it fetches), then the main synergies (under 300 words).
 
 CURRENT DECK (quantity name | type | colors | mana value | rules text):
 ${deckRows.join('\n')}${sok?`
@@ -1557,7 +1576,7 @@ ${deckRows.join('\n')}${sok?`
 CURRENT SIDE DECK (${fxSideN(d.cards)}/${FXSIDEMAX}; after your changes it should have 1 to ${FXSIDEMAX} cards):
 ${sideRows.join('\n')||'(empty)'}`:''}
 
-MY AVAILABLE CARDS (name | type | colors | mana value | copies available | rules text):
+MY AVAILABLE CARDS (name | type | colors | mana value | copies available | rules text${OPT.goal.trim()?' — full text for cards related to the goal, a short summary for the rest':''}):
 ${rows.join('\n')||'(none)'}`}
 async function fxOptCopy(){const F=dfmt(D.decks[OPT.deck].format);if(!F)return toast('Give this deck a deck type first (✎ Edit details)');if((F.leg||OPT.legal)&&!(await ensureLegal()))return;const p=fxOptPrompt();
   try{await navigator.clipboard.writeText(p);toast('Prompt copied — paste it into your AI')}catch(e){openM(`<h3>Copy this prompt</h3><textarea rows="12" readonly style="width:100%" onfocus="this.select()">${esc(p)}</textarea>`)}}
@@ -1566,19 +1585,27 @@ async function fxOptRun(){const F=dfmt(D.decks[OPT.deck].format);if(!F)return to
   const key=AIKEY.trim(),model=G.model.trim();if(!key||!model)return toast('Enter a model and your API key first');if((F.leg||OPT.legal)&&!(await ensureLegal()))return;
   OPT.busy=true;OPT.err='';OPT.t0=Date.now();OPT.ctl=new AbortController();OPT.bmsg='Waiting for the AI…';OPT.fixed=0;render();const tick=setInterval(()=>{const b=$('#obusy');if(b)b.textContent=OPT.bmsg+' '+fxElapsed(OPT.t0)},1000);let txt='';
   try{const p=fxOptPrompt();txt=await fxCallAI(p,{signal:OPT.ctl.signal,maxTokens:6000,onText:t=>{OPT.bmsg=fxAiProg(t);const b=$('#obusy');if(b)b.textContent=OPT.bmsg+' '+fxElapsed(OPT.t0)}});
-    for(let t=1;t<=2&&txt;t++){OPT.reply=txt;{const ta=$('#oreply');if(ta)ta.value=txt}fxOptRead(true);const r=OPT.res,F2=dfmt(D.decks[OPT.deck].format);if(!r||!F2.n||r.total===F2.n)break;
+    for(let t=1;t<=2&&txt;t++){OPT.reply=txt;{const ta=$('#oreply');if(ta)ta.value=txt}await fxOptRead(true);const r=OPT.res,F2=dfmt(D.decks[OPT.deck].format);if(!r||!F2.n||r.total===F2.n)break;
       const bad=[...r.outs,...r.ins,...(r.souts||[]),...(r.sins||[])].filter(e=>(e.n||0)<e.want).map(e=>`${e.want} ${e.name}: ${String(e.st).replace(/^[✗⚠]\s*/,'')}`);
       OPT.bmsg=`The changes left ${r.total} cards, not ${F2.n} — asking the AI to fix it (${t} of 2)…`;const b=$('#obusy');if(b)b.textContent=OPT.bmsg;
       let t2='';try{t2=await fxCallAI(fxFixPrompt(p,txt,`After your changes the deck has ${r.total} cards but it must have EXACTLY ${F2.n}.${bad.length?' These lines could not be used as written:\n'+bad.join('\n'):''}\nAdjust the OUT/IN lines so the deck ends with exactly ${F2.n} cards.`),{signal:OPT.ctl.signal,maxTokens:6000,onText:t=>{OPT.bmsg=fxAiProg(t);const b=$('#obusy');if(b)b.textContent=OPT.bmsg+' '+fxElapsed(OPT.t0)}});if(t2){txt=t2;OPT.fixed=t}}catch(e){if(e.name==='AbortError')throw e;break}}}
   catch(e){OPT.err=e&&e.name==='AbortError'?(OPT.cancelled?'Cancelled.':'The AI took longer than 3 minutes, so I stopped waiting. Try again, or pick a faster model.'):String(e&&e.message||e)}
   clearInterval(tick);OPT.busy=false;OPT.cancelled=false;OPT.ctl=null;if(txt&&!OPT.err){OPT.reply=txt;OPT.res=null}render();if(txt&&!OPT.err)fxOptRead()}
-function fxOptRead(noFill){const i=OPT.deck,d=D.decks[i],F=dfmt(d.format);if(!F)return toast('Give this deck a deck type first (✎ Edit details)');
+/* cards you don't own (owner report: Optimize never offered any): looked up on Scryfall (saved lookups / offline database first) so their rules can be checked; they go into the deck as 🛒 missing cards to buy */
+const FXBUYG='🛒 To buy (you don’t own it yet)';
+async function fxOptLookup(list){OPT.ext=OPT.ext||{};const items=list.map(e=>({name:e.name,k:norm(e.name)}));const el=$('#oprev');if(el)el.innerHTML=`<p class="mut">Looking up ${fxPl(items.length,'card')} you don’t own…</p>`;
+  try{await fxResolve(items)}catch(e){items.forEach(x=>{if(!x.card)OPT.ext[x.k]={off:true}});return}
+  items.forEach(x=>{const sc=x.card;if(!sc){OPT.ext[x.k]={none:true,sugs:x.sugs||[]};return}if(sc.digital&&!(sc.games||[]).includes('paper')){OPT.ext[x.k]={digital:true,name:sc.name};return}
+    const p=sc.prices||{};OPT.ext[x.k]={name:sc.name,typed:x.fuzzy?x.typed:'',art:sImg(sc),c:Object.assign(fxCardObj(sc,'',0),{leg:legOf(sc.legalities),ci:sc.color_identity||[],usd:+(p.usd||p.usd_foil||p.usd_etched||0)})}})}
+async function fxOptRead(noFill){const i=OPT.deck,d=D.decks[i],F=dfmt(d.format);if(!F)return toast('Give this deck a deck type first (✎ Edit details)');
   OPT.reply=$('#oreply')?.value??OPT.reply;const parts=OPT.reply.split(/^\s*---+\s*$/m),why=(parts.slice(1).join('\n')).trim(),al=optAllowed(),cmdC=F.cmd&&d.commander&&findCard(d.commander),cc=optCols(d,F),sok=fxSideOK(d)&&!!OPT.side;
   const mainH={},sideH={};d.cards.forEach(e=>{const k=norm(e.name);mainH[k]=(mainH[k]||0)+fxMainQ(e);sideH[k]=(sideH[k]||0)+(e.side||0)});
   const L={out:[],in:[],sout:[],sin:[]},B={out:{},in:{},sout:{},sin:{}};
   parts[0].split('\n').forEach(l=>{l=l.replace(/^[\s•*]+/,'').replace(/\*\*/g,'');const m=l.match(/^(SIDE(?:BOARD)?\s+)?(OUT|IN|REMOVE|ADD|CUT|[-−+])\s*:?\s*(\d+)?\s*x?\s+(.+?)\s*$/i);if(!m)return;
     const isOut=/^(OUT|REMOVE|CUT|-|−)$/i.test(m[2]),side=!!m[1],t=(side?'s':'')+(isOut?'out':'in'),q=+(m[3]||1),nm=m[4].replace(/\*+$/,'').replace(/\s*\(.*\)\s*$/,'').trim(),k=norm(nm);
     if(side&&!sok)return;if(B[t][k])B[t][k].want+=q;else{B[t][k]={name:nm,want:q,c:findCard(nm)};L[t].push(B[t][k])}});
+  if(!OPT.own){OPT.ext=OPT.ext||{};const need=[...L.in,...L.sin].filter(e=>!e.c&&!OPT.ext[norm(e.name)]);if(need.length)await fxOptLookup(need);
+    [...L.in,...L.sin].forEach(e=>{if(e.c)return;const x=OPT.ext[norm(e.name)];if(!x)return;e.lk=x;if(!x.c)return;const own=findCard(x.name);if(own)e.c=own;else{e.c=x.c;e.ext=x}})}
   const mA=Object.assign({},mainH),sA=Object.assign({},sideH),freed={};
   const takeOut=(e,H,A,isSide)=>{const k=norm(e.name),have=H[k]||0;if(e.c)e.name=e.c.name;
     if(!have){e.n=0;e.st=`✗ not in this ${isSide?'side deck':'deck'} (skipped)`;return}
@@ -1586,19 +1613,22 @@ function fxOptRead(noFill){const i=OPT.deck,d=D.decks[i],F=dfmt(d.format);if(!F)
     e.n=Math.min(e.want,have);A[k]-=e.n;freed[k]=(freed[k]||0)+e.n;const src=e.c?(loanedIn(d.name,e.c.name)?'↩ back to the deck it was borrowed from':'↩ back to '+fxOptBack(d,e.c,e.n).map(([s2,q])=>fxBasic(e.c)?'basic lands':fxSrcGrp(s2)).filter((x,j,a)=>a.indexOf(x)===j).join(', ')):'';e.st=(e.n<e.want?`⚠ only ${have} there (removing ${e.n}) · `:'')+(src||'✓ removed')};
   L.out.forEach(e=>takeOut(e,mainH,mA,false));L.sout.forEach(e=>takeOut(e,sideH,sA,true));
   let total=sum(Object.values(mA),x=>x),stotal=sum(Object.values(sA),x=>x);
-  const putIn=(e,isSide)=>{const c=e.c;if(!c||!isReal(c)){e.n=0;e.st=OPT.own?'✗ not in your collection (skipped)':'✗ you don’t own it — add it to your collection first (skipped)';return}e.name=c.name;const k=norm(c.name),both=(mA[k]||0)+(sA[k]||0);
+  const putIn=(e,isSide)=>{const c=e.c;if(!c||!isReal(c)){e.n=0;const x=e.lk||{};e.st=OPT.own?'✗ not in your collection (skipped — “Only use cards I own” is on)':x.off?'✗ couldn’t look it up — no connection to Scryfall (skipped)':x.digital?'✗ only exists in digital games (skipped)':`✗ not found on Scryfall — check the spelling${x.sugs&&x.sugs.length?' (maybe '+x.sugs.slice(0,2).join(' / ')+'?)':''} (skipped)`;return}
+    const typed=e.ext&&e.ext.typed&&norm(e.ext.typed)!==norm(c.name)?`🔎 the AI wrote “${e.ext.typed}” · `:'';e.name=c.name;const k=norm(c.name),both=(mA[k]||0)+(sA[k]||0);
     if(!optLegal(c,F)){e.n=0;e.st='✗ not legal'+(F.leg?' in '+F.k:'')+' (skipped)';return}
     if(!cmdC&&cc.cols.length&&!okColor(c,cc.cols)){e.n=0;e.st='✗ outside '+cc.why+' (skipped)';return}
     if(!F.cmd&&fxCmdOnly(c)){e.n=0;e.st='✗ only works with a commander — this deck has none (skipped)';return}
     const bad=fxRuleBlock(c,both+e.want,F,cmdC);if(bad){e.n=0;e.st='✗ '+bad+' (skipped)';return}
     const cap=copyCap(c,F),room=Math.max(0,cap-both);let n=Math.min(e.want,room);const note=[];if(n<e.want)note.push(`${F.k} allows ${cap}${sok?' (deck + side deck)':''}`);
-    const reuse=Math.min(n,freed[k]||0),pl=planCard(c,n-reuse,al);if(pl.got<n-reuse){note.push(`only ${pl.got+reuse} available`);n=pl.got+reuse}
+    const reuse=Math.min(n,freed[k]||0),pl=e.ext?{got:0}:planCard(c,n-reuse,al);if(pl.got<n-reuse&&OPT.own){note.push(`only ${pl.got+reuse} available`);n=pl.got+reuse}
     if(isSide){if(stotal+n>FXSIDEMAX){note.push(`the side deck holds ${FXSIDEMAX}`);n=Math.max(0,Math.min(n,FXSIDEMAX-stotal))}}
     else if(F.n&&total+n>F.n){const k2=Math.max(0,F.n-total);note.push(`the deck would go over ${F.n} cards`);n=Math.min(n,k2)}
     e.n=n;(isSide?sA:mA)[k]=((isSide?sA:mA)[k]||0)+n;if(isSide)stotal+=n;else total+=n;const ru=Math.min(n,freed[k]||0);freed[k]=(freed[k]||0)-ru;e.reuse=ru;
     if(!n){e.st='✗ '+note.join(', ')+' (skipped)';return}
-    const p2=planCard(c,n-ru,al);e.st=(note.length?'⚠ '+note.join(', ')+` (adding ${n}) · `:'')+(ru?`⇄ ${ru} moved ${isSide?'from the deck':'from the side deck'}${n-ru?' + ':''}`:'')+(n-ru?(p2.from.length?'↪ '+p2.from.map(x=>`${x.q} from ${x.deck}`).join(', ')+(p2.free?` + ${p2.free} free`:''):'✓ free in your collection'):'')};
+    const p2=e.ext?{free:0,from:[],got:0}:planCard(c,n-ru,al);e.buy=OPT.own?0:Math.max(0,(n-ru)-p2.got);e.usd=e.ext?e.ext.c.usd:(c.price?fxUnit(c).Normal:0);const got=p2.from.length||p2.free;
+    e.st=typed+(note.length?'⚠ '+note.join(', ')+` (adding ${n}) · `:'')+(ru?`⇄ ${ru} moved ${isSide?'from the deck':'from the side deck'}${n-ru?' + ':''}`:'')+(n-ru&&got?(p2.from.length?'↪ '+p2.from.map(x=>`${x.q} from ${x.deck}`).join(', ')+(p2.free?` + ${p2.free} free`:''):(e.buy?`✓ ${p2.free} free in your collection`:'✓ free in your collection')):'')+(e.buy?`${got?' + ':''}🛒 ${e.buy} to buy — you don’t own ${e.ext?'it':'enough'}${e.usd?' · ≈ '+fxMoney(e.usd*e.buy):''}`:'')};
   L.in.forEach(e=>putIn(e,false));L.sin.forEach(e=>putIn(e,true));
+  if(OPT.deck!==i||!D.decks[i])return;
   /* always the right size: top up with your basic lands, or take extra basic lands out */
   let filled=0,trimmed=0;
   if(!noFill&&F.n&&total<F.n){const used={},W={};Object.keys(mA).forEach(k=>{used[k]=(mA[k]||0)+(sA[k]||0);const c=findCard(k);if(c&&mA[k]>0&&!/Land/.test(c.type))fxCI(c).forEach(x=>W[x]=(W[x]||0)+mA[k])});if(!Object.keys(W).length)cc.cols.forEach(x=>W[x]=1);
@@ -1608,7 +1638,7 @@ function fxOptRead(noFill){const i=OPT.deck,d=D.decks[i],F=dfmt(d.format);if(!F)
   OPT.res={outs:L.out,ins:L.in,souts:L.sout,sins:L.sin,why,total,stotal,sok,filled,trimmed};if(!noFill)fxOptPrev()}
 function fxOptPrev(){const r=OPT.res,el=$('#oprev'),d=D.decks[OPT.deck],F=dfmt(d.format);if(!el)return;const so=r.souts||[],si=r.sins||[],no=sum(r.outs,e=>e.n)+sum(so,e=>e.n),ni=sum(r.ins,e=>e.n)+sum(si,e=>e.n);
   if(!r.outs.length&&!r.ins.length&&!so.length&&!si.length){el.innerHTML='<div class="warn">I couldn’t find any “OUT 1 Card” / “IN 1 Card” lines in that reply.</div>';return}
-  el.innerHTML=`<h3>Suggested changes</h3>${OPT.fixed?`<p class="mut">The AI’s first answer left the deck at the wrong size, so the app asked it to fix the count${OPT.fixed>1?' (twice)':''}.</p>`:''}${r.filled?`<p class="mut">➕ The app added ${fxPl(r.filled,'basic land')} so the deck has exactly ${F.n} cards.</p>`:''}${r.trimmed?`<p class="mut">➖ The app took out ${fxPl(r.trimmed,'basic land')} so the deck has exactly ${F.n} cards.</p>`:''}${r.why?`<div class="sec" style="white-space:pre-wrap">${esc(r.why)}</div>`:''}
+  el.innerHTML=`<h3>Suggested changes</h3>${OPT.fixed?`<p class="mut">The AI’s first answer left the deck at the wrong size, so the app asked it to fix the count${OPT.fixed>1?' (twice)':''}.</p>`:''}${r.filled?`<p class="mut">➕ The app added ${fxPl(r.filled,'basic land')} so the deck has exactly ${F.n} cards.</p>`:''}${r.trimmed?`<p class="mut">➖ The app took out ${fxPl(r.trimmed,'basic land')} so the deck has exactly ${F.n} cards.</p>`:''}${r.why?`<div class="sec" style="white-space:pre-wrap">${esc(r.why)}</div>`:''}${(()=>{const b=[...r.ins,...si].filter(e=>e.n>0&&e.buy>0),q=sum(b,e=>e.buy),v=sum(b,e=>e.buy*(e.usd||0));return q?`<p class="mut">🛒 ${fxPl(q,'card')} you don’t own${v?` (≈ ${fxMoney(v)})`:''}: they go into the deck marked as missing and show in your Shopping list until you get them.</p>`:''})()}
   <h4>Take out (${sum(r.outs,e=>e.n)})</h4>${r.outs.length?tbl(['Qty','Card','Status'],r.outs.map(e=>[e.n||e.want,{h:cl(e.name)},e.st])):'<p class="mut">Nothing.</p>'}
   <h4>Put in (${sum(r.ins,e=>e.n)})</h4>${r.ins.length?tbl(['Qty','Card','Comes from'],r.ins.map(e=>[e.n||e.want,{h:cl(e.name)},e.st])):'<p class="mut">Nothing.</p>'}
   ${so.length||si.length?`<h4>Side deck — take out (${sum(so,e=>e.n)})</h4>${so.length?tbl(['Qty','Card','Status'],so.map(e=>[e.n||e.want,{h:cl(e.name)},e.st])):'<p class="mut">Nothing.</p>'}<h4>Side deck — put in (${sum(si,e=>e.n)})</h4>${si.length?tbl(['Qty','Card','Comes from'],si.map(e=>[e.n||e.want,{h:cl(e.name)},e.st])):'<p class="mut">Nothing.</p>'}`:''}
@@ -1618,7 +1648,7 @@ function fxOptGroups(){const r=OPT.res,d=D.decks[OPT.deck],al=optAllowed(),outG=
   r.outs.filter(e=>e.n>0).forEach(e=>{const c=e.c||findCard(e.name);let n=e.n-Math.min(e.n,sum((r.sins||[]).filter(x=>x.reuse&&norm(x.name)===norm(e.name)),x=>x.reuse));[...actLoans()].reverse().filter(l=>l.to===d.name&&norm(l.card)===norm(e.name)).forEach(l=>{if(n<=0)return;const k=Math.min(n,l.qty);n-=k;fxGrpPut(outG,'Return to deck: '+l.from,k,e.name)});
     if(n>0){if(!c)return fxGrpPut(outG,'Not in your collection',n,e.name);fxOptBack(d,c,n).forEach(([s2,q])=>fxGenPut(outG,c,s2,q))}});
   (r.souts||[]).filter(e=>e.n>0).forEach(e=>{const c=e.c||findCard(e.name),mv=sum((r.ins||[]).filter(x=>x.reuse&&norm(x.name)===norm(e.name)),x=>x.reuse),n=e.n-Math.min(e.n,mv);if(n>0){if(!c)return fxGrpPut(outG,'Not in your collection',n,e.name+' (side deck)');fxOptBack(d,c,n).forEach(([s2,q])=>fxBasic(c)?fxGrpPut(outG,FXBASICS,q,e.name+' (side deck)'):fxGrpPut(outG,fxSrcGrp(s2),q,e.name+' (side deck)'))}});
-  [...r.ins,...(r.sins||[])].filter(e=>e.n>0).forEach(e=>{const sd=(r.sins||[]).includes(e),n=e.n-(e.reuse||0);if(e.reuse)fxGrpPut(inG,sd?'⇄ Moved from the deck to the side deck':'⇄ Moved from the side deck to the deck',e.reuse,e.c.name);if(n<=0)return;const pl=planCard(e.c,n,al),nm=e.c.name+(sd?' (side deck)':'');if(fxBasic(e.c))return fxGrpPut(inG,FXBASICS,n,nm);if(pl.free>0)fxPlanSrcs(e.c,pl.free).forEach(([s2,q])=>fxGrpPut(inG,fxSrcGrp(s2),q,nm));pl.from.forEach(f=>fxGrpPut(inG,'From deck: '+f.deck,f.q,nm))});
+  [...r.ins,...(r.sins||[])].filter(e=>e.n>0).forEach(e=>{const sd=(r.sins||[]).includes(e),nm=e.c.name+(sd?' (side deck)':'');let n=e.n-(e.reuse||0);if(e.reuse)fxGrpPut(inG,sd?'⇄ Moved from the deck to the side deck':'⇄ Moved from the side deck to the deck',e.reuse,e.c.name);if(e.buy>0){const b=Math.min(n,e.buy);fxGrpPut(inG,FXBUYG,b,nm);n-=b}if(n<=0)return;const pl=planCard(e.c,n,al);if(fxBasic(e.c))return fxGrpPut(inG,FXBASICS,n,nm);if(pl.free>0)fxPlanSrcs(e.c,pl.free).forEach(([s2,q])=>fxGrpPut(inG,fxSrcGrp(s2),q,nm));pl.from.forEach(f=>fxGrpPut(inG,'From deck: '+f.deck,f.q,nm))});
   return {outG,inG}}
 /* which “Pulled from” removed copies go back to: the deck's own assignment (d.srcs), last-assigned source first, like the allocator trims */
 function fxOptBack(d,c,n){const a=Object.entries((d.srcs||{})[norm(c.name)]||{}).reverse(),out=[];for(const [s,q] of a){if(n<=0)break;const t=Math.min(n,q);out.push([s,t]);n-=t}if(n>0)out.push([cardSources(c)[0]||'Unknown',n]);return out}
@@ -1627,7 +1657,7 @@ function fxOptConfirm(m,i){const d=D.decks[i],F=dfmt(d.format),{outG,inG}=fxOptG
   <p class="mut">Check every card. Nothing changes until you tap <b>Update deck</b>.</p>
   <h3>Cards removed (${no}) — they go back to:</h3>${fxGrpHtml(outG)}
   <h3>Cards added (${ni}) — pull them from:</h3>${fxGrpHtml(inG)}
-  <p class="mut">The deck will have <b>${OPT.res.total}${F&&F.n?'/'+F.n:''}</b> cards${OPT.res.sok?` and the side deck <b>${OPT.res.stotal}/${FXSIDEMAX}</b> (not sleeved)`:''}. Cards taken from other decks are recorded as loans (red ★ on that deck).</p>
+  <p class="mut">The deck will have <b>${OPT.res.total}${F&&F.n?'/'+F.n:''}</b> cards${OPT.res.sok?` and the side deck <b>${OPT.res.stotal}/${FXSIDEMAX}</b> (not sleeved)`:''}. Cards taken from other decks are recorded as loans (red ★ on that deck).${inG[FXBUYG]?' Cards to buy are added to the deck as 🛒 missing: the deck page and your Shopping list keep track of them until you mark them ordered and received.':''}</p>
   <div class="row"><button onclick="OPT.step='';render();scrollTo(0,0)">‹ Back</button><button class="pri" onclick="fxOptApply()">✓ Update deck</button></div>`}
 function fxOptApply(){const i=OPT.deck,d=D.decks[i],r=OPT.res;if(!d||d.name!==OPT.dname)return toast('That deck changed — open Optimize again');
   DRAFT=null;const dr=fxDraft(i);
@@ -1635,8 +1665,9 @@ function fxOptApply(){const i=OPT.deck,d=D.decks[i],r=OPT.res;if(!d||d.name!==OP
   (r.souts||[]).filter(e=>e.n>0).forEach(e=>{const x=dr.m[norm(e.name)];if(x){const n=Math.min(e.n,x.side||0);x.side-=n;x.qty-=n}});
   r.ins.filter(e=>e.n>0).forEach(e=>{const k=norm(e.c.name),x=dr.m[k]||(dr.m[k]={name:e.c.name,base:0,qty:0,side:0,sbase:0});x.qty+=e.n});
   (r.sins||[]).filter(e=>e.n>0).forEach(e=>{const k=norm(e.c.name),x=dr.m[k]||(dr.m[k]={name:e.c.name,base:0,qty:0,side:0,sbase:0});x.qty+=e.n;x.side=(x.side||0)+e.n});
-  const al=optAllowed();d.info=((d.info||'')+(d.info?' · ':'')+'Optimized '+today()).slice(-300);
-  OPT={};V.opt=null;fxDraftSave({yes:true,allowed:al,by:'Optimize'});scrollTo(0,0)}
+  const al=optAllowed(),buy={};d.info=((d.info||'')+(d.info?' · ':'')+'Optimized '+today()).slice(-300);
+  [...r.ins,...(r.sins||[])].filter(e=>e.n>0&&e.buy>0).forEach(e=>{const k=norm(e.c.name);buy[k]=buy[k]||{q:0,c:e.c,usd:e.usd||0};buy[k].q+=e.buy;if(e.ext&&e.ext.art&&!ART[e.c.name]){ART[e.c.name]=e.ext.art;saveArt()}});
+  OPT={};V.opt=null;fxDraftSave({yes:true,allowed:al,by:'Optimize',buy});scrollTo(0,0)}
 
 
 /* ---------- Build a deck from someone else's list: use my cards, borrow from my decks, or track the rest as missing → ordered → received ---------- */
