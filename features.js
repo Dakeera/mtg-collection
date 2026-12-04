@@ -36,7 +36,7 @@ const fxPl=(n,w,p)=>`${n} ${n===1?w:(p||w+"s")}`;
 function fxMigrate(){if(!D)return;D.matchups=D.matchups||[];D.sims=D.sims||[];D.swaps=D.swaps||[];D.sleeves=D.sleeves||[];
   // Matchup log: only matchups that have actually been run are listed (drops old "Template / Pending" rows).
   D.matchups.forEach(s=>{if(/MASTER MATCHUP/i.test(s.title||'')&&s.rows)s.rows=s.rows.filter((r,i)=>i===0||!(/template|pending/i.test(String(r[r.length-1]))||String(r[5]).trim()==='-'))})}
-function fxBack(){if(CAM){CAM.close();return true}if(V.view==='decks'&&V.opt!=null&&!$('#modal').classList.contains('open')&&!$('#qafull')){if(OPT.step==='confirm'){OPT.step='';render()}else fxOptClose();return true}const qf=$('#qafull');if(qf){qf.remove();return true}if(IMP.stage==='pick'&&(IMP.qa?V.view==='add':V.view==='more'&&V.sub==='import')&&!$('#modal').classList.contains('open')){if(IMP.kind==='verify'&&IMP.pi===0){fxVerStop();return true}fxQAPrev();return true}if(IMP.stage==='preview'&&!$('#modal').classList.contains('open')&&(IMP.qa?V.view==='add':V.view==='more'&&V.sub==='import')){fxImpCancel();return true}return false}
+function fxBack(){if(CAM){CAM.close();return true}if(PC.on&&V.view==='add'&&!$('#modal').classList.contains('open')){if(PC.step==='review'){PC.step='search';render()}else if(PC.step!=='work')fxPcClose();return true}if(V.view==='decks'&&V.opt!=null&&!$('#modal').classList.contains('open')&&!$('#qafull')){if(OPT.step==='confirm'){OPT.step='';render()}else fxOptClose();return true}const qf=$('#qafull');if(qf){qf.remove();return true}if(IMP.stage==='pick'&&(IMP.qa?V.view==='add':V.view==='more'&&V.sub==='import')&&!$('#modal').classList.contains('open')){if(IMP.kind==='verify'&&IMP.pi===0){fxVerStop();return true}fxQAPrev();return true}if(IMP.stage==='preview'&&!$('#modal').classList.contains('open')&&(IMP.qa?V.view==='add':V.view==='more'&&V.sub==='import')){fxImpCancel();return true}return false}
 async function fxDownload(text,name,type){const blob=new Blob([text],{type:type||'text/plain'});
   if(isNative()){try{const r=await nativeSave(blob,name,false);return toast(r.where?'Saved to '+r.where:'File shared')}catch(e){return toast('Could not save the file: '+String(e&&e.message||e).slice(0,80))}}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();toast('Saved to Downloads')}
@@ -2524,3 +2524,79 @@ function fxKwFind(c){if(!c)return [];const kws=String(c.keywords||'').toLowerCas
 function fxKwBox(c){const L=fxKwFind(c);if(!L.length)return '';
   return `<div class="sec kwbox"><h4>Abilities explained</h4><ul>${L.map(([k,d])=>`<li><b>${esc(k)}</b> — ${symHtml(d)}</li>`).join('')}</ul></div>`}
 
+
+/* ---------- Add a whole precon deck (owner request): Add card tab → “📦 Add a precon deck”. The list of WotC products comes from MTGJSON (DeckList.json + decks/<fileName>.json — exact printings incl. foil commanders), saved like Scryfall lookups (7 days, `mtg_scry`). Android fetches through CapacitorHttp (no CORS limits), the web version with fetch; when MTGJSON can't be reached a pasted deck list does the same job. Cards are added under ONE “Pulled from” (suggested from the set + deck name), as verified ✓ when the exact printing is known, and the deck can be created in Decks at the same time (its d.srcs point at that source). Nothing changes until the final approval. ---------- */
+let PC={on:false};
+const PC_URL='https://mtgjson.com/api/v5/',PC_NO=/mtgo|arena|online|alchemy|demo|sample/i;
+async function pcGet(u){const rec=await scryCGet(u).catch(()=>null);if(rec&&Date.now()-rec.t<SCRY_TTL)return JSON.parse(rec.j);let j=null;
+  const H=isNative()&&window.Capacitor?.Plugins?.CapacitorHttp;
+  if(H){try{const r=await H.get({url:u,responseType:'json'});if(r&&r.status===200)j=typeof r.data==='string'?JSON.parse(r.data):r.data}catch(e){}}
+  if(!j){try{const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),45000),r=await fetch(u,{signal:ctl.signal});clearTimeout(t);if(r.ok)j=await r.json()}catch(e){}}
+  if(j){scryCPut(u,JSON.stringify(j));return j}return rec?JSON.parse(rec.j):null}
+function fxPcOpen(){PC={on:true,step:'search',q:'',list:PC.list||null,sets:PC.sets||null};render();scrollTo(0,0);fxPcLoadList()}
+function fxPcClose(){PC={on:false,list:PC.list,sets:PC.sets};render();scrollTo(0,0)}
+async function fxPcLoadList(){if(PC.list)return;PC.busy='list';render();
+  const j=await pcGet(PC_URL+'DeckList.json');PC.busy='';
+  if(!j||!Array.isArray(j.data)){PC.err=navigator.onLine?'The list of precon decks couldn’t be loaded right now.':'You’re offline — the list of precon decks needs the internet the first time.';render();return}
+  PC.list=j.data.filter(d=>d&&d.fileName&&d.name&&!PC_NO.test(d.type||'')).map(d=>({n:d.name,c:String(d.code||'').toLowerCase(),t:d.type||'Deck',r:d.releaseDate||'',f:d.fileName})).sort((a,b)=>(b.r||'').localeCompare(a.r||''));
+  try{const S=await fxSets();if(S){PC.sets={};S.s.forEach(x=>PC.sets[x.c]=x.n)}}catch(e){}PC.err='';render()}
+const fxPcSetName=c=>(PC.sets&&PC.sets[c])||c.toUpperCase();
+function fxPcHits(){const q=snorm(PC.q||'').trim();if(!PC.list)return [];const w=q.split(' ').filter(Boolean);
+  const L=w.length?PC.list.filter(d=>{const h=snorm(d.n+' '+d.t+' '+d.c+' '+fxPcSetName(d.c)+' '+(d.r||'').slice(0,4));return w.every(x=>h.includes(x))}):PC.list.filter(d=>/commander/i.test(d.t));return L.slice(0,40)}
+function fxPcRows(){return fxPcHits().map(d=>`<div class="res" onclick="fxPcPick('${esc(d.f).replace(/'/g,"\\'")}')"><span><b>${esc(d.n)}</b><br><span class="mut" style="font-size:12px">${esc(d.t)} · ${esc(fxPcSetName(d.c))}${d.r?' · '+esc(d.r.slice(0,4)):''}</span></span><span>›</span></div>`).join('')||`<p class="mut">No precon matches “${esc(PC.q)}”. Try the deck’s name or the set’s name — or paste the list below.</p>`}
+function fxPcQ(v){PC.q=v;const el=document.getElementById('pcres');if(el)el.innerHTML=fxPcRows()}
+function fxPcView(){
+  if(PC.step==='work')return `<h3>Loading “${esc(PC.deck?.n||'the deck')}”…</h3><p class="mut" id="impt">${esc(PC.msg||'Getting the deck list…')}</p><div class="pbar"><i id="impb" style="width:3%"></i></div>`;
+  if(PC.step==='review')return fxPcReview();
+  const top=`<h2>📦 Add a precon deck</h2><p class="mut">Find a preconstructed deck (Commander decks, starter / challenger / planeswalker decks, Secret Lair drops…) and add every card in it at once. You’ll check the list, where it was “Pulled from” and whether to also create the deck before anything is saved.</p>`;
+  const paste=`<div class="sec" style="margin-top:18px"><h4>…or paste its deck list</h4><p class="mut" style="font-size:12px;margin:4px 0 8px">For a precon that isn’t listed yet: copy the list from the box insert or a deck site, one card per line (“1 Sol Ring”). Lines under “Commander” become the commander, lines under “Sideboard” the side deck.</p><div class="f"><input id="pcpn" placeholder="Deck name (e.g. Animated Army)" value="${esc(PC.pn||'')}" oninput="PC.pn=this.value"></div><div class="f"><textarea id="pcpt" rows="4" placeholder="1 Bello, Bard of the Brambles&#10;1 Sol Ring&#10;10 Forest" oninput="PC.pt=this.value">${esc(PC.pt||'')}</textarea></div><div class="row"><button class="pri" onclick="fxPcPaste()">Look up this list</button></div></div>`;
+  if(PC.busy==='list')return top+`<p class="mut">Loading the list of precon decks…</p>`+paste;
+  if(PC.err&&!PC.list)return top+`<div class="warn">${esc(PC.err)}</div><div class="row"><button onclick="PC.err='';fxPcLoadList()">↻ Try again</button></div>`+paste;
+  return top+`<input id="pcq" type="search" placeholder="Search: deck name, set or year (e.g. Bloomburrow)" style="width:100%" autocomplete="off" value="${esc(PC.q||'')}" oninput="fxPcQ(this.value)"><p class="mut" style="font-size:12px;margin:6px 0">${PC.q?'':'Newest Commander decks first — type to search every precon. '}Lists come from MTGJSON.</p><div id="pcres">${fxPcRows()}</div>`+paste}
+async function fxPcPick(f){const d=(PC.list||[]).find(x=>x.f===f);if(!d)return;PC.deck=d;PC.step='work';PC.msg='Getting the deck list…';render();scrollTo(0,0);
+  const j=await pcGet(PC_URL+'decks/'+encodeURIComponent(f)+'.json');const x=j&&j.data;
+  if(!x){PC.step='search';render();return toast('Couldn’t load that deck list — check your internet connection and try again')}
+  const it=[],put=(L,part)=>(L||[]).forEach(c=>{if(!c||!c.name)return;const fin=c.isEtched||(c.finishes||[]).length===1&&c.finishes[0]==='etched'&&c.isFoil?'Etched Foil':c.isFoil?'Foil':'Normal';
+    it.push({name:c.name,qty:c.count||1,sid:c.identifiers?.scryfallId||'',set:String(c.setCode||'').toLowerCase(),num:c.number||'',fin,part})});
+  put(x.commander,'cmd');put(x.mainBoard,'main');put(x.sideBoard,'side');put(x.displayCommander,'disp');
+  if(!it.length){PC.step='search';render();return toast('That deck list is empty')}
+  await fxPcResolve(it,d.n,d.t,d.c,true)}
+function fxPcPaste(){const n=(PC.pn||'').trim(),t=(PC.pt||'').trim();if(!n)return toast('Give the deck a name first');if(!t)return toast('Paste the deck list first');
+  const it=fxParseAny(t).filter(x=>!/maybeboard|considering|token/.test(x.section||'')).map(x=>({name:x.name,qty:x.qty||1,set:x.set||'',num:x.num||'',fin:x.fin||'Normal',part:/commander/.test(x.section||'')?'cmd':/sideboard/.test(x.section||'')?'side':'main'}));
+  if(!it.length)return toast('I couldn’t find any cards in that list');PC.deck={n,t:'Deck',c:'',r:'',f:''};fxPcResolve(it,n,/commander/i.test(t)?'Commander Deck':'Deck','',false)}
+async function fxPcResolve(it,name,type,code,exact){PC.step='work';PC.msg='Looking the cards up on Scryfall…';render();
+  try{await fxResolve(it,fxImpProg)}catch(e){PC.step='search';render();return toast('Couldn’t reach Scryfall to look the cards up — check your internet connection and try again')}
+  const cmdT=/commander/i.test(type)||it.some(x=>x.part==='cmd'),fmt=cmdT?'Commander':/brawl/i.test(type)?'Brawl':'Casual';
+  let src='';try{const S=await fxSets(),set=code&&S?S.s.find(s=>s.c===code):null;if(set){const base=cmdT?(/\sCommander$/i.test(set.n)?set.n.replace(/\s+Commander$/i,'')+' Commander Deck':set.n+' Commander Deck'):set.n+' '+(type||'Deck');src=base+' – '+name}}catch(e){}
+  if(!src)src=name+(cmdT?' Commander Deck':' Precon');
+  let dn=name,k=2;while(D.decks.some(d=>d.name.toLowerCase()===dn.toLowerCase()))dn=name+' '+k++;
+  Object.assign(PC,{step:'review',items:it,exact,src:autoNumber(src),mk:true,fmt,dname:dn,ver:true,disp:false});render();scrollTo(0,0)}
+const fxPcUse=x=>x.card&&(x.part!=='disp'||PC.disp);
+function fxPcReview(){const it=PC.items||[],bad=it.filter(x=>!x.card),use=it.filter(fxPcUse),n=sum(use,x=>x.qty),hasDisp=it.some(x=>x.part==='disp'&&x.card),
+  F=dfmt(PC.fmt),sideOK=F&&!F.single,deckN=sum(use.filter(x=>x.part==='cmd'||x.part==='main'),x=>x.qty),sideN=sum(use.filter(x=>x.part==='side'),x=>x.qty);
+  const grp=(t,L)=>L.length?`<h4 style="margin:14px 0 4px">${t} · ${sum(L,x=>x.qty)}</h4><table class="gtab"><tbody>${L.map(x=>{const o=findCard(x.card.name);return `<tr><td style="width:36px">${x.qty}</td><td>${esc(x.card.name)}${x.fin!=='Normal'?` <span style="color:var(--gold,#d4af37);font-size:12px">✦ ${esc(x.fin)}</span>`:''}${x.fuzzy?` <span class="mut" style="font-size:11px">(you typed “${esc(x.typed)}”)</span>`:''}${o?` <span class="mut" style="font-size:11px">· you have ${o.qty}</span>`:''}</td></tr>`}).join('')}</tbody></table>`:'';
+  const P=p=>it.filter(x=>x.card&&x.part===p);
+  return `<h2>📦 ${esc(PC.deck?.n||'Precon')}</h2><p class="mut">${fxPl(n,'card')} will be added to your collection. Cards you already own get their quantity increased — no duplicates are created.</p>
+  ${bad.length?`<div class="warn">${fxPl(bad.length,'line')} couldn’t be matched and will be left out: ${bad.map(x=>esc(x.name)).join(', ')}</div>`:''}
+  ${grp('Commander',P('cmd'))}${grp('Deck',P('main'))}${grp('Side / extra cards',P('side'))}
+  ${hasDisp?`<label style="font-weight:400;display:block;margin:12px 0"><input type="checkbox" ${PC.disp?'checked':''} onchange="PC.disp=this.checked;render()"> Also add the display commander${P('disp').length>1?'s':''} (thick oversized card${P('disp').length>1?'s':''}, not part of the deck): ${P('disp').map(x=>esc(x.card.name)).join(', ')}</label>`:''}
+  <div class="sec" id="pcsrc"><h4>Pulled from</h4><p class="mut" style="font-size:12px;margin:4px 0 8px">Every card of this precon is filed under this one name (you can change it).</p><input id="pcs" list="pcsl" style="width:100%" value="${esc(PC.src)}" oninput="PC.src=this.value"><datalist id="pcsl">${allSources().filter(s=>!isCustomSrc(s)).map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div>
+  ${PC.exact?`<label style="font-weight:400;display:block;margin:12px 0"><input type="checkbox" ${PC.ver?'checked':''} onchange="PC.ver=this.checked"> Mark the artwork as verified ✓ — these are the exact printings that come in this precon</label>`:''}
+  <div class="sec"><label style="font-weight:400;display:block"><input type="checkbox" ${PC.mk?'checked':''} onchange="PC.mk=this.checked;render()"> Also create it as a deck in Decks</label>
+  ${PC.mk?`<div class="f" style="margin-top:8px"><label>Deck name</label><input id="pcdn" value="${esc(PC.dname)}" oninput="PC.dname=this.value"></div><div class="f"><label>Deck type</label><select onchange="PC.fmt=this.value;render()">${fmtOptions(PC.fmt)}</select></div>
+  <p class="mut" style="font-size:12px">Deck: ${deckN}${F?'/'+F.n:''} cards${sideN?` · ${sideOK?`side deck ${sideN}`:`${sideN} extra card${sideN>1?'s':''} only go to your collection (${esc(PC.fmt)} has no side deck)`}`:''}. The deck uses these exact copies, so nothing has to be pulled from other places.</p>`:''}</div>
+  <div class="row" style="margin-top:14px"><button onclick="PC.step='search';render();scrollTo(0,0)">‹ Back</button><button class="pri" onclick="fxPcAdd()">✓ Add ${fxPl(n,'card')}</button></div>`}
+async function fxPcAdd(){if(RO)return;const use=(PC.items||[]).filter(fxPcUse),n=sum(use,x=>x.qty);if(!n)return toast('No cards to add');
+  const src=String(PC.src||'').trim();if(!src){document.getElementById('pcsrc')?.scrollIntoView({block:'center'});return toast('Type where these cards came from first')}
+  if(isCustomSrc(src))return toast('“Custom Cards” is only for custom cards — pick another “Pulled from”');
+  const F=dfmt(PC.fmt),dn=String(PC.dname||'').trim();
+  if(PC.mk){if(!dn)return toast('Give the deck a name first');if(D.decks.some(d=>d.name.toLowerCase()===dn.toLowerCase()))return toast('You already have a deck with that name — pick another')}
+  if(!(await ask(`Add ${PC.deck?.n||'this precon'}?\n\n${fxPl(n,'card')} go into your collection, pulled from: ${src}${PC.exact&&PC.ver?'\nArtwork marked as verified ✓ (exact precon printings).':''}${PC.mk?`\n\nA new ${PC.fmt} deck “${dn}” is created with these copies.`:''}\n\nOK = Add the cards\nCancel = Go back`)))return;
+  const by=new Map();use.forEach(x=>{const fins=(x.card.finishes||['nonfoil']).map(f=>finMap[f]||f),fin=fins.includes(x.fin)?x.fin:fins[0];x.fin=fin;fxAddCard(x.card,x.qty,fin,src,'','Precon: '+(PC.deck?.n||''),PC.exact&&PC.ver);
+    if(x.part!=='disp'){const k=norm(x.card.name),o=by.get(k)||{name:x.card.name,qty:0,side:0,finish:fin};o.qty+=x.qty;if(x.part==='side')o.side+=x.qty;by.set(k,o)}});
+  fxHistAdd(src,use,PC.exact&&PC.ver);let msg=`${fxPl(n,'card')} added to your collection`;
+  if(PC.mk){const sideOK=F&&!F.single,cards=[],srcs={};by.forEach((o,k)=>{const sd=sideOK?o.side:0,q=o.qty-(sideOK?0:o.side);if(q<=0)return;cards.push(Object.assign({name:o.name,qty:q,finish:o.finish},sd?{side:sd}:{}));srcs[k]={[src]:q}});
+    const cm=use.find(x=>x.part==='cmd');D.decks.push({name:dn,format:PC.fmt,sleeve:'',commander:isCmdFmt(PC.fmt)&&cm?cm.card.name:'',info:'Precon: '+(PC.deck?.n||'')+(PC.deck?.c?' ('+fxPcSetName(PC.deck.c)+')':''),cards,tokens:[],srcs});msg+=` and the deck “${dn}” created`}
+  saveArt();save();const names=use.map(x=>x.card.name),mk=PC.mk;PC={on:false,list:PC.list,sets:PC.sets};
+  if(mk){go('decks');V.deck=D.decks.length-1}render();scrollTo(0,0);toast(msg);if(mk)fetchArt();setTimeout(()=>fxOneCheck(names),300)}
+const fxPcBtn=()=>`<div class="sec" style="margin-top:22px"><h4>Add a whole precon deck</h4><p class="mut" style="font-size:12px;margin:4px 0 8px">Opened a Commander deck or another preconstructed deck? Add all its cards in one go — and create the deck too if you like.</p><div class="row"><button class="pri" onclick="fxPcOpen()">📦 Add a precon deck</button></div></div>`;

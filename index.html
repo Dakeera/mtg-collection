@@ -320,7 +320,8 @@ function render(){
   $('#nav').innerHTML=(RO?NAV.slice(0,2):NAV).map(([k,i,l])=>`<button class="${V.view===k?'on':''}" onclick="go('${k}')"><span>${/^icons\//.test(i)?`<img src="${i}" alt="">`:i}</span>${l}</button>`).join('');
   ({collection:vCollection,decks:vDecks,add:vAdd,ai:vAI,more:vMore})[V.view]($('#main'));
   if(V.view==='add'&&!RO&&IMP.qa&&IMP.stage!=='idle'){$('#main').innerHTML=`<button onclick="fxImpCancel()">← Back to Add card</button>`+fxImportView();return}
-  if(V.view==='add'&&A.step==='start'&&!RO)$('#main').insertAdjacentHTML('beforeend',fxQuickAdd()+fxCustomAddBtn());
+  if(V.view==='add'&&!RO&&PC.on){$('#main').innerHTML=`<button onclick="fxPcClose()">← Back to Add card</button>`+fxPcView();return}
+  if(V.view==='add'&&A.step==='start'&&!RO)$('#main').insertAdjacentHTML('beforeend',fxPcBtn()+fxQuickAdd()+fxCustomAddBtn());
   if(RO){$('#main').insertAdjacentHTML('afterbegin',roBar());return}
   $('#main').insertAdjacentHTML('afterbegin',fxUpdBanner());
   const due=backupDue();if(due&&!(V.view==='more'&&V.sub==='backup'))$('#main').insertAdjacentHTML('afterbegin',`<div class="bkstrip" onclick="go('more');V.sub='backup';render()">💾 <span>${esc(due.replace('You have changes that have never been backed up.','Never backed up').replace(/^Your last backup was (\d+) days ago\.$/,'Last backup $1 days ago'))}</span><b>Back up ›</b></div>`);
