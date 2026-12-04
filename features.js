@@ -1924,6 +1924,26 @@ async function fxUpdInstall(){const P=fxUpdP(),ov=$('#updov');if(!P||!ov)return;
     b.innerHTML='<button onclick="fxUpdP().openInstallSettings()">Open settings</button><button class="pri" onclick="fxUpdInstall()">Install</button><button onclick="this.closest(\'#updov\').remove()">Cancel</button>';return}
   x.innerHTML='Android’s install screen is open — tap <b>Install</b> (or <b>Update</b>). The app restarts on the new version with your collection kept.<br><br>If nothing appeared, tap Install again.';
   b.innerHTML='<button class="pri" onclick="fxUpdInstall()">Install</button><button onclick="this.closest(\'#updov\').remove()">Close</button>'}
+/* Web version: More → “📱 Get the Android app” (owner request) — newest android-v1.N release from GitHub with a direct APK download link,
+   install steps and how to move the collection over. Falls back to the Releases page when GitHub can't be reached. */
+const FX_RELPAGE='https://github.com/Dakeera/mtg-collection/releases/latest';let APKW=null;
+async function fxApkLoad(){APKW={busy:true};try{const r=await fetch(FX_REL,{headers:{Accept:'application/vnd.github+json'},cache:'no-store'});if(!r.ok)throw new Error('GitHub answered '+r.status);
+  const top=(await r.json()).filter(x=>!x.draft&&!x.prerelease&&/^android-v1\.\d+$/.test(x.tag_name)).map(x=>({n:+x.tag_name.split('.')[1],x})).sort((a,b)=>b.n-a.n)[0],a=top&&(top.x.assets||[]).find(a=>/\.apk$/i.test(a.name));
+  APKW=a?{n:top.n,url:a.browser_download_url,size:a.size,date:(top.x.published_at||'').slice(0,10)}:{err:'No Android download found yet.'}}
+  catch(e){APKW={err:navigator.onLine?'Couldn’t reach GitHub just now.':'You’re offline.'}}if(V.sub==='updates')render()}
+function fxApkView(){if(!APKW)fxApkLoad();const A=APKW||{busy:true},and=/Android/i.test(navigator.userAgent),ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);
+  return `<div class="sec"><b>MtG DeckMaster for Android</b><p class="mut" style="margin:4px 0 8px">The same app as this website, installed on an Android phone or tablet. It adds automatic backup files on the phone, a backups folder and in-app updates.</p>
+  ${A.busy?'<p class="mut">Checking GitHub for the newest version…</p>':A.err?`<p class="mut">${esc(A.err)} You can still get it from the download page.</p><div class="row"><a class="btn pri" href="${FX_RELPAGE}" target="_blank" rel="noopener">⬇ Open the download page</a><button onclick="fxApkLoad();render()">🔄 Try again</button></div>`
+   :`<div class="kv"><span>Newest version</span><b>1.${A.n}</b></div><div class="kv"><span>Released</span><b>${esc(A.date)}</b></div><div class="kv"><span>Size</span><b>${(A.size/1048576).toFixed(1)} MB</b></div>
+   <div class="row"><a class="btn pri" href="${esc(A.url)}" rel="noopener" download>⬇ Download the Android app (1.${A.n})</a></div><p class="mut" style="font-size:12px;margin:0">Or open the <a href="${FX_RELPAGE}" target="_blank" rel="noopener">download page on GitHub</a>.</p>`}</div>
+  ${ios?'<div class="sec">📱 <b>This looks like an iPhone or iPad.</b> The download is for Android only, so keep using this website (tip: Share → “Add to Home Screen” makes it open like an app).</div>':(!and?'<p class="mut">You’re not on Android right now: open this page on the Android phone, or send yourself the download link.</p>':'')}
+  <details class="g" ${and?'open':''}><summary>How to install it</summary><ol class="mut" style="padding-left:20px;line-height:1.5">
+  <li>Tap the download button and open the file when it’s finished (or find it in Downloads).</li>
+  <li>The first time, Android asks to allow installing apps from your browser: tap <b>Settings</b>, turn on <b>Allow from this source</b>, then go back.</li>
+  <li>Tap <b>Install</b>. If Play Protect warns about an unknown app, choose <b>Install anyway</b>; the app isn’t in the Play Store, which is why it asks.</li>
+  <li>Later updates come through the app itself (More → App updates).</li></ol></details>
+  <details class="g"><summary>Move my collection into the app</summary><p class="mut">The app starts empty. Your collection on this website stays only in this browser, so:</p><ol class="mut" style="padding-left:20px;line-height:1.5">
+  <li>Here: More → Backup → make a backup file.</li><li>In the app: More → Backup → restore that file.</li></ol><p class="mut">The website and the app don’t sync afterwards: each keeps its own copy.</p></details>`}
 function fxUpdView(){const c=UPDST.cur;if(!c)fxUpdCur().then(()=>{if(V.sub==='updates')render()});const last=+(localStorage.getItem(FX_UPDK)||0);
   return `<div class="sec"><div class="kv"><span>Installed version</span><b>${c?esc(c.v):'…'}</b></div><div class="kv"><span>Last checked</span><b>${last?esc(new Date(last).toLocaleString()):'never'}</b></div></div>
   <p class="mut">${esc(UPDST.msg||'The app checks for updates once a day when you open it.')}</p>
