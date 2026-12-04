@@ -179,7 +179,7 @@ function plDet(i){const g=PLG,P=g.players,p=P[i],row=(lab,m,v,pl)=>`<div class="
   <div class="pldots">${PLPAL.map((c,k)=>`<button class="${(p.col!=null?p.col:i)%PLPAL.length===k?'on':''}" style="background:linear-gradient(135deg,${c[0]},${c[1]})" onclick="plColSet(${i},${k})" aria-label="Color ${k+1}"></button>`).join('')}</div>`}
 /* ☰ centre menu and other sheets (upright, over the table; tapping outside the box only closes the box) */
 function plSheet(h){const L=$('#plgame');if(!L)return;let s=$('#plsheet');if(!s){s=document.createElement('div');s.id='plsheet';s.onclick=e=>{if(e.target===s)plSheetClose()};L.appendChild(s)}s.innerHTML=`<div class="plsbox">${h}</div>`}
-function plSheetClose(){const s=$('#plsheet');if(s)s.remove()}
+function plSheetClose(){const s=$('#plsheet');if(s)s.remove();window.PLSWAP=null}
 function plHub(){const g=PLG;if(!g)return;const P=g.players,log=(g.log||[]).slice().reverse();
   plSheet(`<div class="plsh"><span><b>Turn ${g.turn}</b> · ${esc(P[g.act].name)}’s turn</span><button onclick="plSheetClose()">✕</button></div>
   <button class="pri big" style="width:100%" onclick="plGTurn();plSheetClose()">▶ Next turn</button>
@@ -203,13 +203,23 @@ function plLayout(g){const S=plSeat(g),n=S.length,b=Math.ceil(n/2),t=n-b;return 
 function plGTurn(){const g=PLG,n=g.players.length,S=plSeat(g),f=g.first!=null?g.first:0,pos=i=>(S.indexOf(i)-S.indexOf(f)+n)%n;let a=g.act;
   for(let k=0;k<n;k++){a=S[(S.indexOf(a)+1)%n];if(!plGOut(g.players[a]))break}if(pos(a)<=pos(g.act))g.turn++;g.act=a;plGSave();plGDraw()}
 /* 🔀 Arrange seats: reorder the players around the table (a small map shows where each one sits) */
-function plSeatView(){const g=PLG;if(!g)return;const S=plSeat(g),P=g.players,L=plLayout(g),nm=i=>esc(P[i].name),c=i=>plCol(P[i],i)[0];
-  const cell=i=>`<div style="flex:1;min-width:0;background:${c(i)};border-radius:8px;padding:6px 4px;font-size:12px;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff">${S.indexOf(i)+1}. ${nm(i)}</div>`;
-  plSheet(`<div class="plsh"><span><b>🔀 Arrange seats</b></span><button onclick="plHub()">✕</button></div>
-  <p class="mut" style="margin:0 0 8px">Put the players in the order they sit, going <b>clockwise</b> (to the left) around the table. Turns follow this order. Player 1 sits at the bottom left.</p>
-  <div style="display:flex;flex-direction:column;gap:4px;background:#07060b;padding:6px;border-radius:10px;margin-bottom:10px">${L.top.length?`<div style="display:flex;gap:4px">${L.top.map(cell).join('')}</div>`:''}<div style="display:flex;gap:4px">${L.bot.map(cell).join('')}</div></div>
-  ${S.map((i,k)=>`<div class="pltr"><b style="width:22px">${k+1}.</b><span style="display:flex;align-items:center;gap:6px"><i style="width:12px;height:12px;border-radius:50%;background:${c(i)};display:inline-block"></i>${nm(i)}${i===g.act?' <span class="mut">· their turn</span>':''}</span><button ${k?'':'disabled'} onclick="plSeatMove(${k},-1)" aria-label="Move up">▲</button><button ${k<S.length-1?'':'disabled'} onclick="plSeatMove(${k},1)" aria-label="Move down">▼</button></div>`).join('')}
-  <div class="row"><button onclick="plSeatRev()">⇆ Reverse the order</button><button class="pri" onclick="plSheetClose()">✓ Done</button></div>`)}
+function plSeatView(){const g=PLG;if(!g)return;const S=plSeat(g),P=g.players,L=plLayout(g),nm=i=>esc(P[i].name),c=i=>plCol(P[i],i),sel=window.PLSWAP;
+  const W=innerWidth||400,H=innerHeight||800;
+  /* the map is a small copy of the game screen: same shape, same colors, players across the table upside down; tap two to swap */
+  const cell=(i,rot)=>{const k=S.indexOf(i);return `<div onclick="plSeatTap(${k})" style="flex:1;min-width:0;position:relative;border-radius:10px;overflow:hidden;cursor:pointer;background:radial-gradient(130% 95% at 50% 42%,${c(i)[0]},${c(i)[1]});box-shadow:inset 0 0 0 ${sel===k?'3px var(--gold)':'1px #ffffff22'}">
+    <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;${rot?'transform:rotate(180deg)':''}">
+    <div style="font-size:26px;font-weight:900;line-height:1;text-shadow:0 2px 8px #0007">${P[i].life}</div>
+    <div style="position:absolute;bottom:6px;left:4px;right:4px;text-align:center;font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${nm(i)}</div>
+    <div style="position:absolute;top:5px;left:6px;font-size:11px;font-weight:800;background:#0008;border-radius:999px;padding:1px 7px">${k+1}</div></div>
+    ${sel===k?'<div style="position:absolute;inset:0;background:#f1c40f22"></div>':''}</div>`};
+  plSheet(`<div class="plsh"><span><b>🔀 Arrange seats</b></span><button onclick="window.PLSWAP=null;plHub()">✕</button></div>
+  <p class="mut" style="margin:0 0 8px">This is how the board will look. ${sel!=null?`<b style="color:var(--gold)">Now tap where ${nm(S[sel])} should sit.</b>`:'Tap a player, then tap another player to swap their seats.'} Turns go <b>clockwise</b> in the numbered order.</p>
+  <div style="width:min(100%,calc(42vh * ${(W/H).toFixed(4)}));aspect-ratio:${W}/${H};margin:0 auto 10px;display:flex;flex-direction:column;gap:4px;background:#07060b;padding:4px;border-radius:14px;position:relative">
+  ${L.top.length?`<div style="flex:1;display:flex;gap:4px;min-height:0">${L.top.map(i=>cell(i,true)).join('')}</div>`:''}<div style="flex:1;display:flex;gap:4px;min-height:0">${L.bot.map(i=>cell(i,false)).join('')}</div>
+  <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;background:#15111f;border:2px solid var(--gold);box-shadow:0 0 0 3px #07060b"></div></div>
+  <details class="g"><summary>Move by list</summary>${S.map((i,k)=>`<div class="pltr"><b style="width:22px">${k+1}.</b><span style="display:flex;align-items:center;gap:6px"><i style="width:12px;height:12px;border-radius:50%;background:${c(i)[0]};display:inline-block"></i>${nm(i)}${i===g.act?' <span class="mut">· their turn</span>':''}</span><button ${k?'':'disabled'} onclick="plSeatMove(${k},-1)" aria-label="Move up">▲</button><button ${k<S.length-1?'':'disabled'} onclick="plSeatMove(${k},1)" aria-label="Move down">▼</button></div>`).join('')}</details>
+  <div class="row"><button onclick="plSeatRev()">⇆ Reverse the order</button><button class="pri" onclick="window.PLSWAP=null;plSheetClose()">✓ Done</button></div>`)}
+function plSeatTap(k){const S=plSeat(PLG);if(window.PLSWAP==null){window.PLSWAP=k}else{const j=window.PLSWAP;window.PLSWAP=null;if(j!==k){[S[k],S[j]]=[S[j],S[k]];plGSave();plGDraw()}}plSeatView()}
 function plSeatMove(k,d){const S=plSeat(PLG),j=k+d;if(j<0||j>=S.length)return;[S[k],S[j]]=[S[j],S[k]];plGSave();plGDraw();plSeatView()}
 function plSeatRev(){const S=plSeat(PLG);PLG.seat=[S[0],...S.slice(1).reverse()];plGSave();plGDraw();plSeatView()}
 
