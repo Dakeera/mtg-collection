@@ -102,7 +102,7 @@ function fxDeckSrcBox(i){const d=D.decks[i];if(!d||!d.cards.length)return '';con
     (d.miss||[]).filter(m=>norm(m.name)===k).forEach(m=>{fxGrpPut(G,m.st==='ordered'?'📦 Ordered (not here yet)':'🛒 Missing (not owned)',m.qty,e.name);used+=m.qty});
     const rest=e.qty-used;if(rest>0){if(c&&(fxBasic(c)||!RO&&cardSources(c).length))fxGenPut(G,c,cardSources(c)[0]||'Unknown',rest,e.name);else fxGrpPut(G,'Not assigned yet',rest,e.name)}});
   const n=Object.keys(G).length;
-  return `<details class="sec" ${V.dsrcOpen===false?'':'open'} ontoggle="V.dsrcOpen=this.open"><summary><b>📦 Where the cards come from</b> <span class="mut" style="font-size:13px">· ${fxPl(n,'place')}</span></summary><p class="mut" style="margin:6px 0;font-size:13px">Each “Pulled from” separately · basic lands together (their box is picked automatically)${RO?'':' · change a card’s source on its card page'}.</p>${fxGrpHtml(G)}</details>`}
+  return `<details class="sec" ${V.dsrcOpen?'open':''} ontoggle="V.dsrcOpen=this.open"><summary><b>📦 Where the cards come from</b> <span class="mut" style="font-size:13px">· ${fxPl(n,'place')}</span></summary><p class="mut" style="margin:6px 0;font-size:13px">Each “Pulled from” separately · basic lands together (their box is picked automatically)${RO?'':' · change a card’s source on its card page'}.</p>${fxGrpHtml(G)}</details>`}
 /* card page: copies per “Pulled from”, and which deck uses them */
 function fxSrcUse(c){const k=norm(c.name),own=fxSrcOwned(c),rows={};for(const s in own)rows[s]={own:own[s],decks:[]};
   D.decks.forEach(d=>{const a=d.srcs&&d.srcs[k];if(a)for(const s in a){rows[s]=rows[s]||{own:0,decks:[]};rows[s].decks.push([d.name,a[s]])}});return rows}

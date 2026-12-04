@@ -519,7 +519,7 @@ async function addToDeck(i,name,n,ok,side){
 }
 function chg(name,dl){fxDraftChg(V.deck,name,dl)}
 function vDecks(m){
-  if(V.deck==null)V.legTry={};
+  if(V.deck==null){V.legTry={};V.dsrcOpen=false}
   if(V.opt!=null&&D.decks[V.opt]&&!RO&&D.decks[V.opt].name===OPT.dname)return fxOptView(m,V.opt);V.opt=null;
   if(V.deck!=null&&D.decks[V.deck])return vDeck(m,V.deck);
   const dq=(V.dq||'').trim().toLowerCase(),list=D.decks.map((d,i)=>({d,i})).filter(({d})=>!dq||[d.name,d.format,d.commander||'',fxDeckTitle(d)].join(' ').toLowerCase().includes(dq)||d.cards.some(e=>e.name.toLowerCase().includes(dq)));
