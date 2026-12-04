@@ -116,7 +116,7 @@ function plSetKeep(){const S=PLSET;if(!S)return;const m=$('#plmy');if(m)S.my=m.v
 function plSetFmt(v){plSetKeep();const F=dfmt(v);PLSET.fmt=v;PLSET.life=(F&&F.life)||20;PLSET.cmd=!!(F&&F.cmd);plSetDraw()}
 function plGStart(){plSetKeep();const S=PLSET,ps=[{name:plMe(),deck:S.my,me:true}];
   for(let k=0;k<S.n-1;k++)ps.push({name:(S.names[k]||'').trim()||'Opponent '+(k+1),deck:(S.decks[k]||'').trim(),me:false});
-  PLG={id:'g'+Date.now().toString(36),start:Date.now(),fmt:S.fmt,cmd:S.cmd,life0:S.life,turn:1,act:0,log:[],players:ps.map(p=>Object.assign(p,{life:S.life,poison:0,cd:{},ctr:{}}))};plGSave();plGDrawOpen()}
+  PLG={id:'g'+Date.now().toString(36),start:Date.now(),fmt:S.fmt,cmd:S.cmd,life0:S.life,turn:1,act:0,first:0,log:[],players:ps.map(p=>Object.assign(p,{life:S.life,poison:0,cd:{},ctr:{}}))};plGSave();plGDrawOpen()}
 /* table view (own design): one big colored panel per player — tap the left half for −1 and the right half for +1,
    hold to keep counting, slide up/down to change fast; a floating bubble shows the running change; players across
    the table get upside-down panels; ⋯ opens poison / commander damage / counters / color; the round centre button
@@ -129,7 +129,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 function plBuzz(){try{navigator.vibrate&&navigator.vibrate(8)}catch(e){}}
 function plGDrawOpen(){closeM();PLDET=-1;plLayer(`<div id="plg" class="plboard"></div>`,true);plWake(true);plGDraw()}
 function plGOut(p){return p.life<=0||p.poison>=10||Object.values(p.cd).some(v=>v>=21)||p.gone}
-function plGDraw(){const g=PLG,el=$('#plg');if(!g||!el)return;const P=g.players,n=P.length,b=Math.ceil(n/2),ix=P.map((p,i)=>i),bot=ix.slice(0,b),top=ix.slice(b).reverse();
+function plGDraw(){const g=PLG,el=$('#plg');if(!g||!el)return;const P=g.players,n=P.length,L=plLayout(g),bot=L.bot,top=L.top;
   el.className='plboard n'+n;
   el.innerHTML=(top.length?`<div class="plrow top">${top.map(plPanel).join('')}</div>`:'')+`<div class="plrow">${bot.map(plPanel).join('')}</div>
   <button class="plhubb" onclick="plHub()" aria-label="Game menu"><b>☰</b><small>Turn ${g.turn}</small></button>
@@ -183,6 +183,7 @@ function plSheetClose(){const s=$('#plsheet');if(s)s.remove()}
 function plHub(){const g=PLG;if(!g)return;const P=g.players,log=(g.log||[]).slice().reverse();
   plSheet(`<div class="plsh"><span><b>Turn ${g.turn}</b> · ${esc(P[g.act].name)}’s turn</span><button onclick="plSheetClose()">✕</button></div>
   <button class="pri big" style="width:100%" onclick="plGTurn();plSheetClose()">▶ Next turn</button>
+  <button style="width:100%;margin-top:8px" onclick="plSeatView()">🔀 Arrange seats</button>
   <div class="pldice"><button onclick="plRoll(6)">🎲 d6</button><button onclick="plRoll(20)">🎲 d20</button><button onclick="plRoll(0)">🪙 Coin</button><button onclick="plRoll(-1)">🎯 Who starts?</button></div>
   <div class="plroll" id="plroll">${esc(g.roll||'')}</div>
   <details class="plhist"><summary>📜 Life history (${log.length})</summary>${log.length?log.slice(0,60).map(e=>`<div><span class="mut">T${e.t}</span><span>${esc((P[e.p]||{}).name||'?')}</span><b class="${e.d>0?'plok':'plbad'}">${e.d>0?'+':'−'}${Math.abs(e.d)}</b><span class="mut">→ ${e.l}${e.cd!=null?' ⚔':''}</span></div>`).join(''):'<p class="mut">Nothing yet.</p>'}</details>
@@ -194,12 +195,29 @@ function plCt(i,k,n){const p=PLG.players[i];if(k==='poison')p.poison=Math.max(0,
 function plCd(i,j,n){const g=PLG,p=g.players[i],o=p.cd[j]||0,v=Math.max(0,o+n);if(v!==o){p.life-=v-o;p.cd[j]=v;g.log=g.log||[];g.log.push({t:g.turn,p:i,d:o-v,l:p.life,cd:j})}plGSave();plGDraw()}
 async function plCtNew(i){const k=await askText('Name the counter\n\nFor example Energy, Experience, Monarch or Storm.','Energy');if(!k||!k.trim())return;PLG.players[i].ctr[k.trim()]=PLG.players[i].ctr[k.trim()]||0;plGSave();plGDraw()}
 function plGone(i){const p=PLG.players[i];p.gone=!p.gone;plGSave();plGDraw()}
-function plGTurn(){const g=PLG,n=g.players.length;let a=g.act;for(let k=0;k<n;k++){a=(a+1)%n;if(!plGOut(g.players[a]))break}if(a<=g.act)g.turn++;g.act=a;plGSave();plGDraw()}
+/* seats (owner request): g.seat = player indices in clockwise order around the table, seat 0 = bottom-left.
+   Clockwise on screen: bottom-left → up the left side → top row left to right → down the right side → bottom row right to left.
+   Turns follow the seats clockwise; the turn number goes up when play passes the player who started (g.first). */
+function plSeat(g){const n=g.players.length;if(!Array.isArray(g.seat)||g.seat.length!==n||new Set(g.seat).size!==n||g.seat.some(x=>!(x>=0&&x<n)))g.seat=g.players.map((p,i)=>i);return g.seat}
+function plLayout(g){const S=plSeat(g),n=S.length,b=Math.ceil(n/2),t=n-b;return {bot:[S[0],...S.slice(t+1).reverse()],top:S.slice(1,t+1)}}
+function plGTurn(){const g=PLG,n=g.players.length,S=plSeat(g),f=g.first!=null?g.first:0,pos=i=>(S.indexOf(i)-S.indexOf(f)+n)%n;let a=g.act;
+  for(let k=0;k<n;k++){a=S[(S.indexOf(a)+1)%n];if(!plGOut(g.players[a]))break}if(pos(a)<=pos(g.act))g.turn++;g.act=a;plGSave();plGDraw()}
+/* 🔀 Arrange seats: reorder the players around the table (a small map shows where each one sits) */
+function plSeatView(){const g=PLG;if(!g)return;const S=plSeat(g),P=g.players,L=plLayout(g),nm=i=>esc(P[i].name),c=i=>plCol(P[i],i)[0];
+  const cell=i=>`<div style="flex:1;min-width:0;background:${c(i)};border-radius:8px;padding:6px 4px;font-size:12px;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff">${S.indexOf(i)+1}. ${nm(i)}</div>`;
+  plSheet(`<div class="plsh"><span><b>🔀 Arrange seats</b></span><button onclick="plHub()">✕</button></div>
+  <p class="mut" style="margin:0 0 8px">Put the players in the order they sit, going <b>clockwise</b> (to the left) around the table. Turns follow this order. Player 1 sits at the bottom left.</p>
+  <div style="display:flex;flex-direction:column;gap:4px;background:#07060b;padding:6px;border-radius:10px;margin-bottom:10px">${L.top.length?`<div style="display:flex;gap:4px">${L.top.map(cell).join('')}</div>`:''}<div style="display:flex;gap:4px">${L.bot.map(cell).join('')}</div></div>
+  ${S.map((i,k)=>`<div class="pltr"><b style="width:22px">${k+1}.</b><span style="display:flex;align-items:center;gap:6px"><i style="width:12px;height:12px;border-radius:50%;background:${c(i)};display:inline-block"></i>${nm(i)}${i===g.act?' <span class="mut">· their turn</span>':''}</span><button ${k?'':'disabled'} onclick="plSeatMove(${k},-1)" aria-label="Move up">▲</button><button ${k<S.length-1?'':'disabled'} onclick="plSeatMove(${k},1)" aria-label="Move down">▼</button></div>`).join('')}
+  <div class="row"><button onclick="plSeatRev()">⇆ Reverse the order</button><button class="pri" onclick="plSheetClose()">✓ Done</button></div>`)}
+function plSeatMove(k,d){const S=plSeat(PLG),j=k+d;if(j<0||j>=S.length)return;[S[k],S[j]]=[S[j],S[k]];plGSave();plGDraw();plSeatView()}
+function plSeatRev(){const S=plSeat(PLG);PLG.seat=[S[0],...S.slice(1).reverse()];plGSave();plGDraw();plSeatView()}
+
 function plRoll(n){const g=PLG,P=g.players,pick=()=>n===0?(Math.random()<.5?'🪙 Heads':'🪙 Tails'):n<0?`🎯 ${P[Math.floor(Math.random()*P.length)].name}`:`🎲 ${1+Math.floor(Math.random()*n)}`;
   const el=$('#plroll');let k=0;clearInterval(window.PLROLLT);if(el)el.classList.add('spin');
   window.PLROLLT=setInterval(()=>{if(el)el.textContent=pick();if(++k<9)return;clearInterval(window.PLROLLT);
     const w=n<0?Math.floor(Math.random()*P.length):-1,r=n===0?pick():n<0?`🎯 ${P[w].name} goes first`:`🎲 d${n}: ${1+Math.floor(Math.random()*n)}`;
-    if(n<0){g.act=w}g.roll=r;plGSave();if(el){el.textContent=r;el.classList.remove('spin')}if(n<0)plGDraw();plBuzz()},70)}
+    if(n<0){g.act=w;g.first=w}g.roll=r;plGSave();if(el){el.textContent=r;el.classList.remove('spin')}if(n<0)plGDraw();plBuzz()},70)}
 function plGEnd(){const g=PLG,alive=g.players.map((p,i)=>i).filter(i=>!plGOut(g.players[i]));
   plSheet(`<h3 style="margin-top:0">🏁 Who won?</h3>${alive.length===1?`<p class="mut">${esc(g.players[alive[0]].name)} is the only player left.</p>`:''}
   <div class="row" style="flex-direction:column">${g.players.map((p,i)=>`<button class="${alive.length===1&&alive[0]===i?'pri':''}" onclick="plGSaveRes(${i})">🏆 ${esc(p.name)}${p.deck?` <span class="mut">(${esc(p.deck)})</span>`:''}</button>`).join('')}<button onclick="plGSaveRes(-1)">🤝 Draw</button></div>

@@ -1,4 +1,4 @@
-const V='mtg-v63', KEEP=[V,'mtg-img','mtg-lib'], SHELL=['./','index.html','features.js','sim.js','play.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/nav-generate.png','icons/nav-collection.png','icons/nav-decks.png','icons/nav-add.png','icons/nav-generate-art.png','icons/nav-more.png'];
+const V='mtg-v64', KEEP=[V,'mtg-img','mtg-lib'], SHELL=['./','index.html','features.js','sim.js','play.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/nav-generate.png','icons/nav-collection.png','icons/nav-decks.png','icons/nav-add.png','icons/nav-generate-art.png','icons/nav-more.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>Promise.all(SHELL.map(u=>c.add(u).catch(()=>{})))));self.skipWaiting()});
 self.addEventListener('activate',e=>{imgMetaInit().catch(()=>{});e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>!KEEP.includes(x)).map(x=>caches.delete(x)))));self.clients.claim()});
 const cacheFirst=(e,name)=>e.respondWith(caches.open(name).then(async c=>{const h=await c.match(e.request);if(h)return h;
