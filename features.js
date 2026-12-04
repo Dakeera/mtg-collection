@@ -205,7 +205,7 @@ async function fxDraftSave(opt){opt=opt||{};
     const e=d.cards.find(e=>norm(e.name)===norm(x.name));e?e.qty+=n:d.cards.push({name:c?c.name:x.name,qty:n,finish:c?.finish||'Normal'})});
   all.forEach(x=>{const es=d.cards.filter(e=>norm(e.name)===norm(x.name));let s=Math.max(0,x.side||0);es.forEach(e=>{const k=Math.min(s,e.qty);if(k)e.side=k;else delete e.side;s-=k})});
   if(d.miss){d.miss.forEach(m=>{const have=sum(d.cards.filter(e=>norm(e.name)===norm(m.name)));m.qty=Math.min(m.qty,have)});d.miss=d.miss.filter(m=>m.qty>0);if(!d.miss.length)delete d.miss}
-  DRAFT=null;V.dedit=null;save();fxOverrideAuto(i);render();fxInvShow(i,before,inG,outG,lines)}
+  DRAFT=null;V.dedit=null;save();fxOverrideAuto(i);render();fxInvShow(i,before,inG,outG,lines,opt.by)}
 /* ---------- deck edit mode (owner request): edit freely, nothing is asked or saved while editing → “Done · review” shows every change at once
    (undo per line, rule problems listed) → Confirm applies it → an inventory screen shows what to take out of / put back in each “Pulled from”. ---------- */
 function fxEditOn(i){return !RO&&V.dedit===i&&D.decks[i]}
@@ -255,23 +255,70 @@ function fxInvDraw(){if(!FXINV)return;const {i,before,inG0,outG0,lines}=FXINV,d=
   const added=[...new Set(lines.filter(x=>x.k==='add'||x.k==='sadd').map(x=>x.name))].map(findCard).filter(c=>c&&!fxBasic(c)&&Object.keys(fxSrcOwned(c)).length>1);
   const txt=(t,G)=>tot(G)?`${t}\n`+Object.keys(G).map(k=>`  ${k}\n`+G[k].map(x=>`    ${x.q}x ${x.name}${x.alt&&x.alt.length&&/^pulled from /.test(x.alt[0])?` (${x.alt.join(', ')})`:''}`).join('\n')).join('\n')+'\n':'';
   window.FXPULL=`${d.name} — inventory\n\n`+txt('TAKE OUT',inG)+'\n'+txt('PUT BACK',outG)+(toS.length?'\nUNSLEEVE (deck → side)\n'+toS.map(x=>`    ${x.n}x ${x.name}`).join('\n')+'\n':'')+(toD.length?'\nSLEEVE (side → deck)\n'+toD.map(x=>`    ${x.n}x ${x.name}`).join('\n')+'\n':'');
-  const a=(d.srcs||{});
+  const a=(d.srcs||{}),swp=fxSwPut(fxSwRows(inG,outG,lines));
   openM(`<div class="pull"><h3>✓ ${esc(d.name)} updated</h3><p class="mut">Where the cards come from and go back to — each bulk box and singles separately, each WotC set as one group, basic lands together.</p>
   <h4>Take out (${tot(inG)})</h4>${tot(inG)?fxGrpHtml(inG):'<p class="mut">Nothing to take out.</p>'}
   <h4>Put back (${tot(outG)})</h4>${tot(outG)?fxGrpHtml(outG):'<p class="mut">Nothing to put back.</p>'}
   ${toS.length?`<h4>Unsleeve — moved to the side deck (${toS.reduce((t,x)=>t+x.n,0)})</h4><p class="mut" style="margin:0 0 4px;font-size:13px">These stay with the deck, just without sleeves.</p>${toS.map(x=>`<div class="rvl"><span>${x.n}× ${esc(x.name)}</span></div>`).join('')}`:''}
   ${toD.length?`<h4>Sleeve — moved into the deck (${toD.reduce((t,x)=>t+x.n,0)})</h4>${toD.map(x=>`<div class="rvl"><span>${x.n}× ${esc(x.name)}</span></div>`).join('')}`:''}
   ${added.length?`<h4>Want a card from a different “Pulled from”?</h4>${added.map(c=>{const m=a[norm(c.name)]||{};return `<div class="rvl"><span>${esc(c.name)}<br><span class="mut" style="font-size:12px">${Object.keys(m).map(s=>`${m[s]} from ${esc(s)}`).join(' · ')||'not assigned'}</span></span><button onclick="fxInvSrc(${esc(JSON.stringify(c.name))})">⇄ Change</button></div>`}).join('')}`:''}
-  <div class="row"><button onclick="navigator.clipboard.writeText(window.FXPULL).then(()=>toast('List copied'),()=>toast('Could not copy'))">📋 Copy list</button><button class="pri" onclick="FXINV=null;closeM()">Done</button></div></div>`)}
+  ${swp}<div class="row"><button onclick="navigator.clipboard.writeText(window.FXPULL).then(()=>toast('List copied'),()=>toast('Could not copy'))">📋 Copy list</button>${fxSwBtns()}</div></div>`)}
 function fxInvSrc(name){if(!FXINV)return;fxDSrc(name,FXINV.i);if(FXDS)FXDS.back=fxInvDraw}
-function fxInvShow(i,before,inG,outG,lines){FXINV={i,before,inG0:JSON.parse(JSON.stringify(inG)),outG0:JSON.parse(JSON.stringify(outG)),lines};fxInvDraw()}
+function fxInvShow(i,before,inG,outG,lines,by){fxSwStart(i,by);FXINV={i,before,inG0:JSON.parse(JSON.stringify(inG)),outG0:JSON.parse(JSON.stringify(outG)),lines};fxInvDraw()}
+/* ---------- swaps to finish later (owner request): after the Deck Generator, Optimize or any deck save, the take-out / put-in list is kept on the deck
+   (d.swap = {at, by:[…], L:[{k:'in'|'out'|'us'|'sl', name, q, g (where from / back to), done}]}) until it is marked complete on the deck page.
+   A later save is merged in: a new removal cancels a not-yet-done put-in of the same card (and the other way round), so the list only ever shows real moves. ---------- */
+const FXSWK={out:['📤 Take out of the deck','back to'],in:['📥 Put into the deck','from'],us:['Unsleeve — moved to the side deck',''],sl:['Sleeve — moved into the deck','']},FXSWOPP={in:'out',out:'in',us:'sl',sl:'us'};
+const fxSwSkip=g=>/^(Nothing to move|Not in your collection|Not enough copies)/.test(g);
+function fxSwRows(inG,outG,lines){const R=[],add=(k,G)=>G&&Object.keys(G).forEach(g=>{if(!fxSwSkip(g))G[g].forEach(x=>{if(x.q>0)R.push({k,name:x.name,q:x.q,g})})});
+  add('out',outG);add('in',inG);(lines||[]).forEach(x=>{if(x.k==='toS')R.push({k:'us',name:x.name,q:x.n,g:''});if(x.k==='toD')R.push({k:'sl',name:x.name,q:x.n,g:''})});return R}
+/* merge new rows into the old list: cancel against open opposite rows first; keep=false drops what's left of the new rows (“All swapped”) */
+function fxSwMerge(prev,rows,keep){const L=(prev||[]).map(r=>Object.assign({},r));
+  rows.forEach(r0=>{let q=r0.q;L.filter(x=>!x.done&&x.k===FXSWOPP[r0.k]&&norm(x.name)===norm(r0.name)).forEach(x=>{const t=Math.min(x.q,q);x.q-=t;q-=t});
+    if(q>0&&keep){const same=L.find(x=>!x.done&&x.k===r0.k&&x.g===r0.g&&norm(x.name)===norm(r0.name));same?same.q+=q:L.push({k:r0.k,name:r0.name,q,g:r0.g})}});
+  return L.filter(x=>x.q>0)}
+let FXSW=null;
+function fxSwStart(i,by){const d=D.decks[i];FXSW=d&&!RO?{i,name:d.name,prev:JSON.parse(JSON.stringify(d.swap&&d.swap.L||[])),by:by||'Deck edit',rows:[]}:null}
+function fxSwSet(keep){const S=FXSW;if(!S)return;const d=D.decks[S.i];if(!d||d.name!==S.name)return;const L=fxSwMerge(S.prev,S.rows,keep),had=!!d.swap;
+  if(L.length){const by=new Set((d.swap&&d.swap.by)||[]);if(keep&&S.rows.length)by.add(S.by);d.swap={at:(had&&d.swap.at)||today(),by:[...by],L}}else delete d.swap;save()}
+/* called by the inventory screen / pull splash: store the rows as “finish later” right away (so closing the screen any way keeps them) */
+function fxSwPut(rows){if(!FXSW)return '';FXSW.rows=rows;fxSwSet(true);render();
+  return rows.length?`<p class="mut" style="margin:10px 0 4px;font-size:13px">No time to swap them now? Tap <b>Finish later</b> — the deck page keeps a checklist of what to take out and put in until you mark it complete.</p>`:''}
+function fxSwBtns(){return FXSW&&FXSW.rows.length?`<button onclick="fxSwNow()">✓ All swapped</button><button class="pri" onclick="fxSwLater()">⏳ Finish later</button>`:`<button class="pri" onclick="fxSwLater(1)">Done</button>`}
+function fxSwNow(){fxSwSet(false);FXSW=null;FXINV=null;closeM();render();toast('Swaps done ✓')}
+function fxSwLater(q){const S=FXSW;FXSW=null;FXINV=null;closeM();render();if(!q&&S)toast('Saved — the deck page shows what is left to swap')}
+const fxSwOpen=d=>(d&&d.swap&&d.swap.L||[]).filter(x=>!x.done);
+/* Decks list line */
+const fxSwTag=d=>{if(RO)return '';const L=fxSwOpen(d),a=sum(L.filter(x=>x.k==='out'),x=>x.q),b=sum(L.filter(x=>x.k==='in'),x=>x.q),s=sum(L.filter(x=>x.k==='us'||x.k==='sl'),x=>x.q);
+  return L.length?`<br><span class="swtl">⏳ Swaps to finish:${a?` take out ${a}`:''}${a&&b?' ·':''}${b?` put in ${b}`:''}${s?`${a||b?' ·':''} sleeve ${s}`:''}</span>`:''};
+/* per card: open take-out / put-in copies (deck tiles) */
+function fxSwCard(d){const M={};fxSwOpen(d).forEach(x=>{if(x.k!=='in'&&x.k!=='out')return;const k=norm(x.name),m=M[k]=M[k]||{name:x.name,in:0,out:0};m[x.k]+=x.q});return M}
+const fxSwRib=m=>m?(m.in?`<div class="swrib in">⏳ Put in ${m.in}</div>`:'')+(m.out?`<div class="swrib out">⏳ Take out ${m.out}</div>`:''):'';
+/* cards that left the deck list but are still physically in the deck box: shown as faded tiles */
+function fxSwGhosts(d,shownNames){if(RO)return '';const M=fxSwCard(d);return Object.keys(M).filter(k=>M[k].out&&!shownNames.has(k)).map(k=>{const c=findCard(M[k].name)||{name:M[k].name};return tile(c,'',fxSwRib(M[k])).replace('class="tile"','class="tile swgh"')}).join('')}
+/* deck page checklist */
+function fxSwBox(i){const d=D.decks[i];if(RO||!d||!d.swap||!d.swap.L.length)return '';const L=d.swap.L,open=L.filter(x=>!x.done),all=!open.length;
+  const sec=k=>{const R=L.map((x,j)=>[x,j]).filter(([x])=>x.k===k);if(!R.length)return '';const gs=[...new Set(R.map(([x])=>x.g))];
+    return `<div class="rvg"><b>${FXSWK[k][0]} <span class="mut">· ${sum(R.filter(([x])=>!x.done),([x])=>x.q)} left</span></b>${gs.map(g=>`${g?`<div class="swg">${FXSWK[k][1]} <b>${esc(g)}</b></div>`:''}${R.filter(([x])=>x.g===g).map(([x,j])=>`<div class="swrow${x.done?' done':''}" onclick="fxSwTick(${i},${j})" role="checkbox" aria-checked="${!!x.done}"><span class="swck">${x.done?'✓':''}</span><span>${x.q}× ${esc(x.name)}</span></div>`).join('')}`).join('')}</div>`};
+  return `<div class="sec swbox"><h4>⏳ Swaps to finish <span class="mut" style="font-weight:400;font-size:13px">· since ${esc(d.swap.at)}${(d.swap.by||[]).length?' · '+esc(d.swap.by.join(', ')):''}</span></h4>
+  <p class="mut" style="margin:4px 0;font-size:13px">The deck list is already updated — this is what still has to move in the real deck box. Tap a card when you’ve moved it.</p>
+  ${['out','in','us','sl'].map(sec).join('')}
+  <div class="row"><button onclick="fxSwCopy(${i})">📋 Copy list</button><button class="pri" onclick="fxSwDone(${i})">${all?'✓ Mark complete':'✓ Mark all complete'}</button></div></div>`}
+function fxSwTick(i,j){const d=D.decks[i],x=d&&d.swap&&d.swap.L[j];if(!x||RO)return;x.done=!x.done;if(!x.done)delete x.done;save();render()}
+async function fxSwDone(i){const d=D.decks[i];if(!d||!d.swap||RO)return;const n=sum(fxSwOpen(d),x=>x.q);
+  if(!(await ask(`Mark the swaps for ${d.name} as complete?\n\n${n?`${fxPl(n,'card')} ${n===1?'is':'are'} not ticked yet — they’ll count as done too.\n\n`:''}The checklist is removed from the deck page. Nothing else changes.\n\nOK = Mark complete\nCancel = keep the list`)))return;
+  delete d.swap;save();render();toast('Swaps marked complete ✓')}
+function fxSwCopy(i){const d=D.decks[i];if(!d||!d.swap)return;const L=fxSwOpen(d);
+  const t=`${d.name} — swaps to finish\n\n`+['out','in','us','sl'].map(k=>{const R=L.filter(x=>x.k===k);if(!R.length)return '';const gs=[...new Set(R.map(x=>x.g))];
+    return FXSWK[k][0].replace(/^\S+ /,'').toUpperCase()+'\n'+gs.map(g=>(g?`  ${FXSWK[k][1]} ${g}\n`:'')+R.filter(x=>x.g===g).map(x=>`    ${x.q}x ${x.name}`).join('\n')).join('\n')+'\n'}).filter(Boolean).join('\n');
+  navigator.clipboard.writeText(t).then(()=>toast('List copied'),()=>toast('Could not copy'))}
 /* card page “Put in deck” (owner choice): adds to that deck's edit list and opens it in edit mode */
 async function fxPutInDeck(i,name,side){const d=D.decks[i];if(!d||RO)return;
   if(DRAFT&&DRAFT.deck!==i&&fxDraftDirty()){if(!(await ask(`You have unsaved changes to ${D.decks[DRAFT.deck].name}.\n\nOK = discard them and edit ${d.name}\nCancel = keep them`)))return;DRAFT=null}
   if(side&&!fxSideOK(d))return toast(`${d.format} decks have no side deck`);
   fxDraft(i);await fxDraftChg(i,name,1,false,!!side);closeM();if(V.view!=='decks')showTab('decks');V.deck=i;V.dedit=i;render();scrollTo(0,0);
   toast(`${name} added to ${side?'the side deck of ':''}${d.name}'s edit list — tap “Done · review” to save`)}
-function fxPullSplash(deck,inG,outG){
+function fxPullSplash(deck,inG,outG,by){fxSwStart(D.decks.findIndex(x=>x.name===deck),by);const swp=fxSwPut(fxSwRows(inG,outG));
   const ord=G=>Object.keys(G).sort((a,b)=>(/deck:/i.test(b)-/deck:/i.test(a))||a.localeCompare(b)),tot=G=>sum(Object.values(G).flat(),x=>x.q);
   const grp=G=>ord(G).map(k=>`<div class="grp"><b>${esc(k)} <span class="mut">· ${sum(G[k],x=>x.q)}</span></b>${G[k].sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<div>${x.q}× ${esc(x.name)}${x.alt.length?` <span class="mut">(${/^pulled from /.test(x.alt[0])?esc(x.alt.join(', ')):'or '+esc(x.alt.join(' / '))})</span>`:''}</div>`).join('')}</div>`).join('');
   const txt=(t,G)=>tot(G)?`${t}\n`+ord(G).map(k=>`  ${k}\n`+G[k].map(x=>`    ${x.q}x ${x.name}${x.alt.length&&/^pulled from /.test(x.alt[0])?` (${x.alt.join(', ')})`:''}`).join('\n')).join('\n')+'\n':'';
@@ -279,7 +326,7 @@ function fxPullSplash(deck,inG,outG){
   openM(`<div class="pull"><h3>✓ ${esc(deck)} updated</h3><p class="mut">Your pull list — each bulk box and singles separately, each WotC set as one group, basic lands together.</p>
   <h4>Cards added (${tot(inG)}) — pull these from:</h4>${fxGrpHtml(inG)}
   <h4>Cards removed (${tot(outG)}) — put these back in:</h4>${fxGrpHtml(outG)}
-  <div class="row"><button onclick="navigator.clipboard.writeText(window.FXPULL).then(()=>toast('Pull list copied'),()=>toast('Could not copy'))">📋 Copy list</button><button class="pri" onclick="closeM()">Done</button></div></div>`)}
+  ${swp}<div class="row"><button onclick="navigator.clipboard.writeText(window.FXPULL).then(()=>toast('Pull list copied'),()=>toast('Could not copy'))">📋 Copy list</button>${fxSwBtns()}</div></div>`)}
 
 /* ---------- in-app camera with a card-shaped frame ---------- */
 async function fxCam(cb){
@@ -1573,7 +1620,7 @@ function fxOptApply(){const i=OPT.deck,d=D.decks[i],r=OPT.res;if(!d||d.name!==OP
   r.ins.filter(e=>e.n>0).forEach(e=>{const k=norm(e.c.name),x=dr.m[k]||(dr.m[k]={name:e.c.name,base:0,qty:0,side:0,sbase:0});x.qty+=e.n});
   (r.sins||[]).filter(e=>e.n>0).forEach(e=>{const k=norm(e.c.name),x=dr.m[k]||(dr.m[k]={name:e.c.name,base:0,qty:0,side:0,sbase:0});x.qty+=e.n;x.side=(x.side||0)+e.n});
   const al=optAllowed();d.info=((d.info||'')+(d.info?' · ':'')+'Optimized '+today()).slice(-300);
-  OPT={};V.opt=null;fxDraftSave({yes:true,allowed:al});scrollTo(0,0)}
+  OPT={};V.opt=null;fxDraftSave({yes:true,allowed:al,by:'Optimize'});scrollTo(0,0)}
 
 
 /* ---------- Build a deck from someone else's list: use my cards, borrow from my decks, or track the rest as missing → ordered → received ---------- */
@@ -1606,7 +1653,7 @@ async function fxBuildMake(){const B=BP,name=(B.name||'').trim();if(!name)return
     r.lend.forEach(x=>{if(r.borrow){makeLoan(r.name,x.q,x.deck,name,sec+' — borrowed from another deck');fxGrpPut(inG,'From deck: '+x.deck,x.q,r.name)}else d.miss.push({name:r.name,qty:x.q,why:'deck',deck:x.deck,st:'missing',at:today()})});
     if(r.buy)d.miss.push({name:r.name,qty:r.buy,why:'buy',st:'missing',at:today(),usd:r.usd||0})});
   if(!d.miss.length)delete d.miss;BP=null;save();fxAllocDiff(d,{},inG,null);closeM();V.view='decks';V.deck=D.decks.length-1;render();scrollTo(0,0);
-  const nm=sum(d.miss||[],m=>m.qty);if(Object.keys(inG).length)fxPullSplash(name,inG,{});toast(nm?`Deck created — ${fxPl(nm,'card')} marked missing (🛒)`:'Deck created')}
+  const nm=sum(d.miss||[],m=>m.qty);if(Object.keys(inG).length)fxPullSplash(name,inG,{},'Built from a shared deck');toast(nm?`Deck created — ${fxPl(nm,'card')} marked missing (🛒)`:'Deck created')}
 /* Missing-cards box on the deck page */
 function fxMissBox(i){const d=D.decks[i];if(RO||!d||!(d.miss||[]).length)return '';const L=d.miss,mi=L.filter(m=>m.st==='missing'),buy=mi.filter(m=>m.why==='buy');
   const row=(m,k)=>{const c=findCard(m.name),fr=c?freeCopies(c):0,canB=m.why==='deck'&&m.deck&&c&&takeable(c,m.deck)>0;
