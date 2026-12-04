@@ -95,7 +95,7 @@ const fxGenKey=s=>[fxSrcGrp(s),[]];
 function fxGenPut(G,c,s,q,name){if(c&&fxBasic(c))return fxGrpPut(G,FXBASICS,q,c.name);const [k,alt]=fxGenKey(s);fxGrpPut(G,k,q,c?c.name:name||'?',alt)}
 function fxFreeBySrc(c){const U=fxSrcUse(c),o={};for(const s in U){const f=U[s].own-sum(U[s].decks,x=>x[1]);if(f>0)o[s]=f}return o}
 function fxPlanSrcs(c,n){const F=fxFreeBySrc(c),out=[];while(n>0){const s=Object.keys(F).sort((a,b)=>F[b]-F[a])[0];if(!s||F[s]<=0){out.push([cardSources(c)[0]||'Unknown',n]);break}const t=Math.min(n,F[s]);out.push([s,t]);F[s]-=t;n-=t}return out}
-function fxDeckSrcBox(i){const d=D.decks[i];if(!d||!d.cards.length)return '';const G={};
+function fxDeckSrcBox(i){const d=D.decks[i];if(!d||!d.cards.length)return '';if(V.dsrcFor!==d.name){V.dsrcFor=d.name;V.dsrcOpen=false}const G={};
   d.cards.forEach(e=>{const c=findCard(e.name),k=norm(e.name),a=(d.srcs||{})[k]||{};let used=0;
     for(const s in a){if(a[s]>0){fxGenPut(G,c,s,a[s],e.name);used+=a[s]}}
     (D.loans||[]).filter(l=>l.status==='active'&&l.to===d.name&&norm(l.card)===k).forEach(l=>{fxGrpPut(G,'From deck: '+l.from,l.qty,e.name);used+=l.qty});
