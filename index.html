@@ -1098,6 +1098,7 @@ function modalDirty(){return !!((SLD&&SLN&&JSON.stringify(SLN)!==SLN0)||CR||($('
 async function tryClose(){if(modalDirty()&&!(await ask(DISCARD)))return false;closeM();return true}
 function navBack(){
   {const ao=$('#askov');if(ao){ao._no&&ao._no();return true}}
+  if(typeof plBack==='function'&&plBack())return true;
   if(fxBack())return true;
   const ap=$('#apfull');if(ap){ap.remove();return true}
   const z=$('#zoom');if(z){z.remove();return true}

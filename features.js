@@ -1357,7 +1357,7 @@ async function fxTidyApply(){const L=(TS.rows||[]).filter(r=>r.on&&r.neu&&r.neu!
 
 
 /* ---------- pop-ups: the page behind never scrolls while one is open ---------- */
-function fxLockCheck(){const on=!!document.querySelector('.modal.open,#cam,#apfull,#qafull,#zoom,#legload,#askov');document.documentElement.classList.toggle('lock',on)}
+function fxLockCheck(){const on=!!document.querySelector('.modal.open,#cam,#apfull,#qafull,#zoom,#legload,#askov,#plgame');document.documentElement.classList.toggle('lock',on)}
 (()=>{let q=0;const mo=new MutationObserver(()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;fxLockCheck()})});const go=()=>mo.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});document.body?go():addEventListener('DOMContentLoaded',go)})();
 
 /* ---------- shared rule check + grouped “where it comes from / goes back to” lists ---------- */

@@ -8,6 +8,9 @@
    ============================================================================ */
 
 (function(){const s=document.createElement('style');s.textContent=`
+#plgame{position:fixed;inset:0;z-index:120;background:var(--bg);overflow:auto;overscroll-behavior:contain;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(20px + env(safe-area-inset-bottom,0px))}
+#plgame .plinner{max-width:900px;margin:0 auto}
+.plgtop{display:flex;align-items:center;gap:8px;margin-bottom:6px}.plgtop h3{flex:1;margin:0}
 .plgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}
 .plp{background:var(--card2);border:2px solid #3a3350;border-radius:14px;padding:8px;text-align:center}
 .plp.act{border-color:var(--gold)}.plp.out{opacity:.5}
@@ -57,12 +60,17 @@ const PLCOL=['#8b6cf0','#e74c3c','#2ecc71','#3498db','#f1c40f','#e67e22'];
 function plFriendDecks(){return (window.OC||[]).filter(r=>!r.sep).flatMap(r=>(r.data.decks||[]).map(d=>fxDeckTitle(d,r.name)))}
 function plOppNames(){const s=new Set();(window.OC||[]).filter(r=>!r.sep).forEach(r=>s.add(r.name));(D.games||[]).forEach(g=>g.players.forEach(p=>{if(!p.me&&p.name)s.add(p.name)}));return [...s]}
 /* setup screen */
-async function plGameOpen(deckIdx){if(RO)return toast('Open your own collection to track a game');try{await ocLoad()}catch(e){}
+async function plGameOpen(deckIdx){if(RO)return toast('Open your own collection to track a game');try{await ocLoad()}catch(e){}closeM();
   if(plGLoad())return plGDrawOpen();
   const d=deckIdx!=null?D.decks[deckIdx]:null,F=d?dfmt(d.format):null;
   window.PLSET={n:F&&F.cmd&&F.n===100?4:2,life:(F&&F.life)||20,fmt:d?d.format:'Casual',cmd:!!(F&&F.cmd),my:d?d.name:'',names:[],decks:[]};plSetDraw()}
+/* the tracker has its own full screen: tapping outside can't close it; ✕ / the back button ask first while a game is running */
+function plLayer(h){let el=$('#plgame');if(!el){el=document.createElement('div');el.id='plgame';document.body.appendChild(el)}el.innerHTML=`<div class="plinner">${h}</div>`;return el}
+function plLayerClose(){const el=$('#plgame');if(el)el.remove()}
+function plBack(){if(!$('#plgame'))return false;if(PLG)plGCancel();else plLayerClose();return true}
+async function plGCancel(){if(!(await ask('Cancel this game?\n\nThe game is closed and nothing goes into your game record.\n\nOK = Cancel game\nCancel = Keep playing')))return;PLG=null;plGSave();plLayerClose();toast('Game cancelled — nothing was saved');if(V.view==='more'||V.view==='decks')render()}
 function plSetDraw(){const S=PLSET,own=D.decks.map(d=>d.name),fd=plFriendDecks(),on=plOppNames();
-  openM(`<h3>🎲 New game</h3><div class="f">
+  plLayer(`<div class="plgtop"><h3>🎲 New game</h3><button onclick="plLayerClose()">✕ Close</button></div><div class="f">
   <label>Players</label><div class="chips">${[2,3,4,5,6].map(n=>`<button class="${S.n===n?'on':''}" onclick="PLSET.n=${n};plSetKeep();plSetDraw()">${n}</button>`).join('')}</div>
   <label>Format</label><select id="plfmt" onchange="plSetFmt(this.value)">${DFMT.map(F=>`<option ${S.fmt===F.k?'selected':''}>${esc(F.k)}</option>`).join('')}</select>
   <label>Starting life</label><div class="chips">${[20,25,30,40].map(n=>`<button class="${S.life===n?'on':''}" onclick="plSetKeep();PLSET.life=${n};plSetDraw()">${n}</button>`).join('')}</div>
@@ -70,16 +78,16 @@ function plSetDraw(){const S=PLSET,own=D.decks.map(d=>d.name),fd=plFriendDecks()
   <label>You (${esc(plMe())}) are playing</label><select id="plmy"><option value="">— no deck / not recorded —</option>${own.map(n=>`<option ${S.my===n?'selected':''}>${esc(n)}</option>`).join('')}</select>
   ${Array.from({length:S.n-1},(_,k)=>`<label>Opponent ${k+1}</label><input id="pln${k}" list="plnl" placeholder="Name" value="${esc(S.names[k]||'')}"><input id="pld${k}" list="pldl" placeholder="Their deck (optional)" value="${esc(S.decks[k]||'')}" style="margin-top:4px">`).join('')}
   <datalist id="plnl">${on.map(n=>`<option value="${esc(n)}">`).join('')}</datalist><datalist id="pldl">${[...fd,...own].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
-  </div><br><button class="pri big" onclick="plGStart()">▶ Start game</button>`)}
+  </div><br><button class="pri big" onclick="plGStart()">▶ Start game</button><div class="row"><button onclick="plLayerClose()">Cancel</button></div>`)}
 function plSetKeep(){const S=PLSET;if(!S)return;const m=$('#plmy');if(m)S.my=m.value;const c=$('#plcmd');if(c)S.cmd=c.checked;for(let k=0;k<5;k++){const a=$('#pln'+k),b=$('#pld'+k);if(a)S.names[k]=a.value;if(b)S.decks[k]=b.value}}
 function plSetFmt(v){plSetKeep();const F=dfmt(v);PLSET.fmt=v;PLSET.life=(F&&F.life)||20;PLSET.cmd=!!(F&&F.cmd);plSetDraw()}
 function plGStart(){plSetKeep();const S=PLSET,ps=[{name:plMe(),deck:S.my,me:true}];
   for(let k=0;k<S.n-1;k++)ps.push({name:(S.names[k]||'').trim()||'Opponent '+(k+1),deck:(S.decks[k]||'').trim(),me:false});
   PLG={id:'g'+Date.now().toString(36),start:Date.now(),fmt:S.fmt,cmd:S.cmd,life0:S.life,turn:1,act:0,log:[],players:ps.map(p=>Object.assign(p,{life:S.life,poison:0,cd:{},ctr:{}}))};plGSave();plGDrawOpen()}
-function plGDrawOpen(){openM(`<div id="plg"></div>`);plGDraw()}
+function plGDrawOpen(){closeM();plLayer(`<div id="plg"></div>`);plGDraw()}
 function plGOut(p){return p.life<=0||p.poison>=10||Object.values(p.cd).some(v=>v>=21)||p.gone}
 function plGDraw(){const g=PLG,el=$('#plg');if(!g||!el)return;const P=g.players;
-  el.innerHTML=`<div class="row" style="align-items:center"><h3 style="flex:1;margin:0">🎲 ${esc(g.fmt)} · Turn ${g.turn}</h3></div>
+  el.innerHTML=`<div class="plgtop"><h3>🎲 ${esc(g.fmt)} · Turn ${g.turn}</h3><button class="danger" onclick="plGCancel()">✕ Cancel game</button></div>
   <div class="plbar"><button class="pri" onclick="plGTurn()">▶ Next turn <span class="mut" style="font-size:11px">(${esc(P[g.act].name)} now)</span></button><button onclick="plRoll(6)">🎲 d6</button><button onclick="plRoll(20)">🎲 d20</button><button onclick="plRoll(0)">🪙 Coin</button><button onclick="plRoll(-1)">🎯 Who starts?</button></div>
   <div class="plroll" id="plroll">${esc(g.roll||'')}</div>
   <div class="plgrid">${P.map((p,i)=>`<div class="plp${i===g.act?' act':''}${plGOut(p)?' out':''}" style="border-top:5px solid ${PLCOL[i%6]}">
@@ -91,7 +99,7 @@ function plGDraw(){const g=PLG,el=$('#plg');if(!g||!el)return;const P=g.players;
     ${Object.keys(p.ctr).map(k=>`<div class="plc"><span>${esc(k)}</span><button onclick="plCt(${i},${esc(JSON.stringify(k))},-1)">−</button><b>${p.ctr[k]}</b><button onclick="plCt(${i},${esc(JSON.stringify(k))},1)">＋</button></div>`).join('')}
     <div class="plbar" style="justify-content:center;margin-top:4px"><button style="font-size:12px;padding:4px 8px" onclick="plCtNew(${i})">＋ Counter</button><button style="font-size:12px;padding:4px 8px" onclick="plGone(${i})">${p.gone?'↺ Back in':'🏳 Out'}</button></div></div>`).join('')}</div>
   <p class="mut" style="font-size:12px;margin:2px 0 8px">A player is out at 0 life, 10 poison or 21 commander damage from one commander. Commander damage also takes life. Everything is kept on this device until you end the game, even if you close the app.</p>
-  <div class="row"><button class="pri" onclick="plGEnd()">🏁 End game & record result</button></div><div class="row"><button onclick="closeM()">Hide (keep playing later)</button><button class="danger" onclick="plGDiscard()">End without saving</button></div>`}
+  <div class="row"><button class="pri" onclick="plGEnd()">🏁 End game & record result</button></div><div class="row"><button onclick="plLayerClose()">Hide (keep playing later)</button><button class="danger" onclick="plGCancel()">Cancel game (don’t save)</button></div>`}
 function plL(i,n){const p=PLG.players[i];p.life+=n;plGSave();plGDraw()}
 function plCt(i,k,n){const p=PLG.players[i];if(k==='poison')p.poison=Math.max(0,p.poison+n);else{p.ctr[k]=Math.max(0,(p.ctr[k]||0)+n)}plGSave();plGDraw()}
 function plCd(i,j,n){const p=PLG.players[i],v=Math.max(0,(p.cd[j]||0)+n);if(v!==(p.cd[j]||0)){p.life-=v-(p.cd[j]||0);p.cd[j]=v}plGSave();plGDraw()}
@@ -100,16 +108,15 @@ function plGone(i){const p=PLG.players[i];p.gone=!p.gone;plGSave();plGDraw()}
 function plGTurn(){const g=PLG,n=g.players.length;let a=g.act;for(let k=0;k<n;k++){a=(a+1)%n;if(!plGOut(g.players[a]))break}if(a<=g.act)g.turn++;g.act=a;plGSave();plGDraw()}
 function plRoll(n){const g=PLG,r=n===0?(Math.random()<.5?'🪙 Heads':'🪙 Tails'):n<0?`🎯 ${g.players[Math.floor(Math.random()*g.players.length)].name} goes first`:`🎲 d${n}: ${1+Math.floor(Math.random()*n)}`;
   if(n<0){const k=g.players.findIndex(p=>r.includes(p.name+' goes'));if(k>=0)g.act=k}g.roll=r;plGSave();plGDraw()}
-async function plGDiscard(){if(!(await ask('End this game without saving it?\n\nThe game is closed and nothing goes into your game record, so this is the way to try out the tracker.\n\nOK = End without saving\nCancel = Keep playing')))return;PLG=null;plGSave();closeM();toast('Game ended — nothing was saved');if(V.view==='more')render()}
 function plGEnd(){const g=PLG,alive=g.players.map((p,i)=>i).filter(i=>!plGOut(g.players[i]));
   $('#plg').innerHTML=`<h3>🏁 Who won?</h3>${alive.length===1?`<p class="mut">${esc(g.players[alive[0]].name)} is the only player left.</p>`:''}
   <div class="row" style="flex-direction:column">${g.players.map((p,i)=>`<button class="${alive.length===1&&alive[0]===i?'pri':''}" onclick="plGSaveRes(${i})">🏆 ${esc(p.name)}${p.deck?` <span class="mut">(${esc(p.deck)})</span>`:''}</button>`).join('')}<button onclick="plGSaveRes(-1)">🤝 Draw</button></div>
-  <div class="f"><label>Notes (optional)</label><input id="plnote" placeholder="e.g. won with a big Overrun turn"></div><div class="row"><button onclick="plGDraw()">← Back to the game</button><button class="danger" onclick="plGDiscard()">End without saving</button></div>`}
+  <div class="f"><label>Notes (optional)</label><input id="plnote" placeholder="e.g. won with a big Overrun turn"></div><div class="row"><button onclick="plGDraw()">← Back to the game</button><button class="danger" onclick="plGCancel()">Cancel game (don’t save)</button></div>`}
 async function plGSaveRes(w){const g=PLG,note=($('#plnote')||{}).value||'',me=g.players.find(p=>p.me);
   const res=w<0?'a draw':g.players[w].me?'a win for you':`a win for ${g.players[w].name}`;
   if(!(await ask(`Save this game to your game record?\n\n${g.fmt}, ${g.turn} turns, ${res}.${me&&me.deck?`\nYour deck: ${me.deck}`:'\nYou didn’t pick a deck, so it only counts in your overall record.'}\n\nOK = Save game\nCancel = Back`)))return;
   D.games=D.games||[];D.games.push({id:g.id,date:today(),fmt:g.fmt,turns:g.turn,win:w,note:note.trim(),by:'tracker',players:g.players.map(p=>({name:p.name,deck:p.deck||'',me:!!p.me,life:p.life}))});
-  PLG=null;plGSave();save();closeM();toast('Game saved to your record');render()}
+  PLG=null;plGSave();save();plLayerClose();toast('Game saved to your record');render()}
 
 /* =====================================================================
    2. REAL GAME RECORD (per deck + Matchups)
