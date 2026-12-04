@@ -11,16 +11,50 @@
 #plgame{position:fixed;inset:0;z-index:120;background:var(--bg);overflow:auto;overscroll-behavior:contain;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(20px + env(safe-area-inset-bottom,0px))}
 #plgame .plinner{max-width:900px;margin:0 auto}
 .plgtop{display:flex;align-items:center;gap:8px;margin-bottom:6px}.plgtop h3{flex:1;margin:0}
-.plgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}
-.plp{background:var(--card2);border:2px solid #3a3350;border-radius:14px;padding:8px;text-align:center}
-.plp.act{border-color:var(--gold)}.plp.out{opacity:.5}
-.plp .pln{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.plp .pld{font-size:11px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:14px}
-.pll{display:flex;align-items:center;justify-content:center;gap:6px;margin:6px 0}.pll .plv{font-size:42px;font-weight:800;min-width:72px;line-height:1}
-.pll button,.plc button{min-width:40px;padding:8px 6px;font-weight:700}
+#plgame.plfull{padding:0;overflow:hidden;background:#07060b}
+.plboard{position:absolute;inset:0;display:flex;flex-direction:column;gap:6px;padding:calc(6px + env(safe-area-inset-top,0px)) 6px calc(6px + env(safe-area-inset-bottom,0px));user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.plrow{flex:1;display:flex;gap:6px;min-height:0}
+.plq{flex:1;min-width:0;position:relative;border-radius:20px;overflow:hidden;touch-action:none;container-type:size;background:radial-gradient(130% 95% at 50% 42%,var(--c1),var(--c2));box-shadow:inset 0 0 0 2px #ffffff18;transition:filter .4s,box-shadow .3s}
+.plq.act{box-shadow:inset 0 0 0 3px var(--gold),0 0 22px #f1c40f55}
+.plq.out{filter:grayscale(.9) brightness(.5)}
+.plqin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff}
+.plqin::before{content:'';position:absolute;top:0;bottom:0;width:50%;background:#fff;opacity:0;transition:opacity .25s;pointer-events:none}
+.plq.pm .plqin::before{left:0;opacity:.1}.plq.pp .plqin::before{right:0;opacity:.1}
+.plrow.top .plqin{transform:rotate(180deg)}
+.plqf{position:absolute;bottom:56px;left:10px;right:10px;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none}
+.plqn{max-width:100%;text-align:center;font-weight:800;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px #0009}
+.plqd{max-width:100%;text-align:center;font-size:11px;color:#ffffffb8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plqt{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-bottom:3px}.plqt span{background:#0008;border-radius:999px;padding:2px 8px;font-size:12px;font-weight:700}
+.plqv{font-size:76px;font-size:min(40cqh,36cqw);font-weight:900;line-height:1;font-variant-numeric:tabular-nums;text-shadow:0 4px 18px #0007;pointer-events:none}
+.plqv.up{animation:plup .38s ease-out}.plqv.dn{animation:pldn .38s ease-out}
+@keyframes plup{0%{transform:scale(1.2) translateY(-5%);color:#c9ffdc}100%{transform:none}}
+@keyframes pldn{0%{transform:scale(.84) translateY(5%);color:#ffcaca}100%{transform:none}}
+.plqdl{position:absolute;top:calc(50% - min(20cqh,18cqw) - 38px);font-size:22px;font-weight:900;padding:2px 14px;border-radius:999px;background:#000a;opacity:0;transform:translateY(8px) scale(.9);transition:opacity .4s,transform .3s;pointer-events:none}
+.plqdl.on{opacity:1;transform:none}.plqdl.g{color:#7dffae}.plqdl.l{color:#ff9d9d}
+.plqm,.plqp{position:absolute;top:50%;transform:translateY(-50%);font-size:34px;font-weight:300;color:#ffffff45;pointer-events:none;transition:color .15s}
+.plqm{left:12px}.plqp{right:12px}.plq.pm .plqm,.plq.pp .plqp{color:#fff}
+.plqx{display:none;position:absolute;top:calc(50% + min(20cqh,18cqw) + 10px);font-weight:900;letter-spacing:1px;background:#000a;border-radius:999px;padding:3px 12px}.plq.out .plqx{display:block}
+.plqmore{position:absolute;bottom:8px;right:8px;width:40px;height:40px;border-radius:50%;background:#0007;border:1px solid #fff4;color:#fff;font-size:20px;padding:0;line-height:1}
+.plqturn{position:absolute;bottom:8px;left:8px;height:40px;background:#000b;border:1px solid var(--gold);color:var(--gold);border-radius:999px;padding:0 12px;font-size:13px;font-weight:800}
+@container (max-width:175px){.plqturn{font-size:0;width:40px;padding:0}.plqturn::after{content:'▶';font-size:16px}.plqm,.plqp{font-size:24px;left:6px}.plqp{left:auto;right:6px}}
+.plhubb{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:64px;height:64px;border-radius:50%;background:#15111f;border:2px solid var(--gold);color:var(--gold);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;z-index:3;box-shadow:0 0 0 6px #07060b,0 6px 16px #000c}
+.plhubb b{font-size:21px;line-height:1}.plhubb small{font-size:10px;font-weight:800}
+.plq.det{touch-action:pan-y}.plq.det .plqin{justify-content:flex-start;align-items:stretch;padding:40px 12px 12px;overflow:auto;background:#0006}
+.pldh{display:flex;align-items:center;gap:8px;margin-bottom:6px}.pldh b{flex:1;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plq.det .plc{font-size:13px;margin:4px 0}.plq.det .plc button{background:#0007;border:1px solid #fff4;color:#fff;min-width:36px;padding:6px}
+.pldb{display:flex;gap:6px;margin-top:6px}.pldb button{flex:1;background:#0007;border:1px solid #fff4;color:#fff;padding:7px 4px;font-size:12px}
+.pldots{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px;justify-content:center}.pldots button{width:28px;height:28px;border-radius:50%;padding:0;border:2px solid #fff3}.pldots button.on{border-color:#fff;box-shadow:0 0 0 2px #000a}
+#plsheet{position:absolute;inset:0;z-index:5;background:#000b;display:flex;align-items:center;justify-content:center;padding:16px;animation:plfade .2s}
+.plsbox{background:var(--card);border:1px solid var(--card2);border-radius:18px;padding:16px;width:100%;max-width:440px;max-height:88vh;overflow:auto;animation:plpop .22s ease-out}
+@keyframes plfade{from{opacity:0}}@keyframes plpop{from{transform:scale(.93);opacity:0}}
+.plsh{display:flex;align-items:center;gap:8px;margin-bottom:10px}.plsh span{flex:1}
+.pldice{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 4px}.pldice button{padding:10px 6px}
+.plroll{font-size:24px;font-weight:900;color:var(--gold);min-height:34px;text-align:center;transition:opacity .1s}.plroll.spin{opacity:.55}
+.plhist summary{cursor:pointer;padding:6px 0}.plhist>div{display:flex;gap:8px;padding:4px 0;border-bottom:1px solid var(--card2);font-size:13px}.plhist>div span:nth-child(2){flex:1}
+.plhint{position:absolute;inset:0;z-index:4;background:#000d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#fff;text-align:center;padding:28px;font-size:15px;line-height:1.55;animation:plfade .3s}
 .plc{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:12px;margin:3px 0}.plc span{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.plc b{min-width:22px}
-.plc button{min-width:30px;padding:3px 6px}
+.plc button{min-width:30px;padding:3px 6px;font-weight:700}
 .plbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}.plbar button{padding:8px 10px}
-.plroll{font-size:15px;font-weight:700;color:var(--gold);min-height:20px;text-align:center}
 .plhand{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;margin:6px 0}
 .plhand .plk{position:relative;border-radius:6px;overflow:hidden;aspect-ratio:488/680;background:var(--card2);cursor:pointer;border:2px solid transparent}
 .plhand .plk.sel{border-color:#e74c3c}.plhand .plk img{width:100%;height:100%;object-fit:cover;display:block}
@@ -56,7 +90,6 @@ function plFile(blob,name){if(isNative())return nativeSave(blob,name,true).catch
 const PLGK='mtg_game_v1';let PLG=null;
 function plGLoad(){if(PLG)return PLG;try{PLG=JSON.parse(localStorage.getItem(PLGK)||'null')}catch(e){PLG=null}return PLG}
 function plGSave(){try{PLG?localStorage.setItem(PLGK,JSON.stringify(PLG)):localStorage.removeItem(PLGK)}catch(e){}}
-const PLCOL=['#8b6cf0','#e74c3c','#2ecc71','#3498db','#f1c40f','#e67e22'];
 function plFriendDecks(){return (window.OC||[]).filter(r=>!r.sep).flatMap(r=>(r.data.decks||[]).map(d=>fxDeckTitle(d,r.name)))}
 function plOppNames(){const s=new Set();(window.OC||[]).filter(r=>!r.sep).forEach(r=>s.add(r.name));(D.games||[]).forEach(g=>g.players.forEach(p=>{if(!p.me&&p.name)s.add(p.name)}));return [...s]}
 /* setup screen */
@@ -65,9 +98,9 @@ async function plGameOpen(deckIdx){if(RO)return toast('Open your own collection 
   const d=deckIdx!=null?D.decks[deckIdx]:null,F=d?dfmt(d.format):null;
   window.PLSET={n:F&&F.cmd&&F.n===100?4:2,life:(F&&F.life)||20,fmt:d?d.format:'Casual',cmd:!!(F&&F.cmd),my:d?d.name:'',names:[],decks:[]};plSetDraw()}
 /* the tracker has its own full screen: tapping outside can't close it; ✕ / the back button ask first while a game is running */
-function plLayer(h){let el=$('#plgame');if(!el){el=document.createElement('div');el.id='plgame';document.body.appendChild(el)}el.innerHTML=`<div class="plinner">${h}</div>`;return el}
-function plLayerClose(){const el=$('#plgame');if(el)el.remove()}
-function plBack(){if(!$('#plgame'))return false;if(PLG)plGCancel();else plLayerClose();return true}
+function plLayer(h,full){let el=$('#plgame');if(!el){el=document.createElement('div');el.id='plgame';document.body.appendChild(el)}el.classList.toggle('plfull',!!full);el.innerHTML=full?h:`<div class="plinner">${h}</div>`;return el}
+function plLayerClose(){const el=$('#plgame');if(el)el.remove();plWake(false);PLDET=-1}
+function plBack(){if(!$('#plgame'))return false;if($('#plsheet')){plSheetClose();return true}if(PLDET>=0&&PLG){plDetOpen(-1);return true}if(PLG)plGCancel();else plLayerClose();return true}
 async function plGCancel(){if(!(await ask('Cancel this game?\n\nThe game is closed and nothing goes into your game record.\n\nOK = Cancel game\nCancel = Keep playing')))return;PLG=null;plGSave();plLayerClose();toast('Game cancelled — nothing was saved');if(V.view==='more'||V.view==='decks')render()}
 function plSetDraw(){const S=PLSET,own=D.decks.map(d=>d.name),fd=plFriendDecks(),on=plOppNames();
   plLayer(`<div class="plgtop"><h3>🎲 New game</h3><button onclick="plLayerClose()">✕ Close</button></div><div class="f">
@@ -84,34 +117,93 @@ function plSetFmt(v){plSetKeep();const F=dfmt(v);PLSET.fmt=v;PLSET.life=(F&&F.li
 function plGStart(){plSetKeep();const S=PLSET,ps=[{name:plMe(),deck:S.my,me:true}];
   for(let k=0;k<S.n-1;k++)ps.push({name:(S.names[k]||'').trim()||'Opponent '+(k+1),deck:(S.decks[k]||'').trim(),me:false});
   PLG={id:'g'+Date.now().toString(36),start:Date.now(),fmt:S.fmt,cmd:S.cmd,life0:S.life,turn:1,act:0,log:[],players:ps.map(p=>Object.assign(p,{life:S.life,poison:0,cd:{},ctr:{}}))};plGSave();plGDrawOpen()}
-function plGDrawOpen(){closeM();plLayer(`<div id="plg"></div>`);plGDraw()}
+/* table view (own design): one big colored panel per player — tap the left half for −1 and the right half for +1,
+   hold to keep counting, slide up/down to change fast; a floating bubble shows the running change; players across
+   the table get upside-down panels; ⋯ opens poison / commander damage / counters / color; the round centre button
+   holds turn, dice, life history, end, hide and cancel. Screen stays awake while the tracker is open (where supported). */
+const PLPAL=[['#7b5cf0','#2a1b66'],['#e0503f','#5e1512'],['#25b06c','#0b4a2b'],['#3388dd','#0f305a'],['#dcae20','#5a4306'],['#e8782e','#5c2a0a'],['#cc4797','#4d1238'],['#40bdb5','#0f4643'],['#8a95a8','#262c36']];
+let PLDET=-1,PLPD={},PLWL=null;
+function plCol(p,i){return PLPAL[(p.col!=null?p.col:i)%PLPAL.length]}
+function plWake(on){try{if(on&&!PLWL&&navigator.wakeLock)navigator.wakeLock.request('screen').then(w=>{PLWL=w;w.addEventListener('release',()=>{PLWL=null})}).catch(()=>{});if(!on&&PLWL){PLWL.release().catch(()=>{});PLWL=null}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('#plgame.plfull'))plWake(true)});
+function plBuzz(){try{navigator.vibrate&&navigator.vibrate(8)}catch(e){}}
+function plGDrawOpen(){closeM();PLDET=-1;plLayer(`<div id="plg" class="plboard"></div>`,true);plWake(true);plGDraw()}
 function plGOut(p){return p.life<=0||p.poison>=10||Object.values(p.cd).some(v=>v>=21)||p.gone}
-function plGDraw(){const g=PLG,el=$('#plg');if(!g||!el)return;const P=g.players;
-  el.innerHTML=`<div class="plgtop"><h3>🎲 ${esc(g.fmt)} · Turn ${g.turn}</h3><button class="danger" onclick="plGCancel()">✕ Cancel game</button></div>
-  <div class="plbar"><button class="pri" onclick="plGTurn()">▶ Next turn <span class="mut" style="font-size:11px">(${esc(P[g.act].name)} now)</span></button><button onclick="plRoll(6)">🎲 d6</button><button onclick="plRoll(20)">🎲 d20</button><button onclick="plRoll(0)">🪙 Coin</button><button onclick="plRoll(-1)">🎯 Who starts?</button></div>
+function plGDraw(){const g=PLG,el=$('#plg');if(!g||!el)return;const P=g.players,n=P.length,b=Math.ceil(n/2),ix=P.map((p,i)=>i),bot=ix.slice(0,b),top=ix.slice(b).reverse();
+  el.className='plboard n'+n;
+  el.innerHTML=(top.length?`<div class="plrow top">${top.map(plPanel).join('')}</div>`:'')+`<div class="plrow">${bot.map(plPanel).join('')}</div>
+  <button class="plhubb" onclick="plHub()" aria-label="Game menu"><b>☰</b><small>Turn ${g.turn}</small></button>
+  ${plTipOn()?`<div class="plhint" onclick="plTipOff()"><div style="font-size:40px">👆</div><b>How to count life</b><div>Tap the <b>right half</b> of a panel for <b>+1</b>, the <b>left half</b> for <b>−1</b>.<br>Hold to keep counting, or slide up / down to change it fast.<br>The bubble shows how much changed.</div><div>⋯ on a panel: poison, commander damage, counters and color.<br>☰ in the middle: turns, dice, history, end the game.</div><button class="pri">Got it</button></div>`:''}`;
+  el.querySelectorAll('.plq').forEach(plWire)}
+function plTipOn(){try{return !localStorage.getItem('mtg_gtip_v1')}catch(e){return false}}
+function plTipOff(){try{localStorage.setItem('mtg_gtip_v1','1')}catch(e){}const h=$('.plhint');if(h)h.remove()}
+function plDl(i){const pd=PLPD[i];return pd&&pd.d?`<div class="plqdl on ${pd.d>0?'g':'l'}" id="pldl${i}">${pd.d>0?'+':'−'}${Math.abs(pd.d)}</div>`:`<div class="plqdl" id="pldl${i}"></div>`}
+function plPanel(i){const g=PLG,p=g.players[i],c=plCol(p,i),out=plGOut(p),act=i===g.act,st=`--c1:${c[0]};--c2:${c[1]}`;
+  if(PLDET===i)return `<div class="plq det" data-i="${i}" style="${st}"><div class="plqin">${plDet(i)}</div></div>`;
+  const cdMax=Math.max(0,...Object.values(p.cd)),tags=[p.poison?`☠ ${p.poison}`:'',g.cmd&&cdMax?`⚔ ${cdMax}`:'',...Object.keys(p.ctr).filter(k=>p.ctr[k]).map(k=>`${esc(k)} ${p.ctr[k]}`)].filter(Boolean);
+  return `<div class="plq${out?' out':''}${act?' act':''}" data-i="${i}" style="${st}"><div class="plqin">
+  <div class="plqf"><div class="plqt">${tags.map(t=>`<span>${t}</span>`).join('')}</div><div class="plqn">${esc(p.name)}</div>${p.deck?`<div class="plqd">${esc(p.deck)}</div>`:''}</div>
+  <div class="plqm">−</div><div class="plqp">＋</div>${plDl(i)}
+  <div class="plqv" id="plv${i}">${p.life}</div><div class="plqx">💀 Out</div>
+  <button class="plqmore" onclick="plDetOpen(${i})" aria-label="Poison, commander damage, counters">⋯</button>
+  ${act&&!out?`<button class="plqturn" onclick="plGTurn()">End turn ▶</button>`:''}</div></div>`}
+/* gestures: tap / hold / slide */
+function plWire(el){if(el.classList.contains('det'))return;const i=+el.dataset.i,rot=!!el.closest('.top');let hold=0,rep=0,x0=0,y0=0,acc=0,sw=false,fired=false,side=0,down=false;
+  const stop=()=>{clearTimeout(hold);clearInterval(rep);hold=rep=0},end=()=>{stop();down=false;el.classList.remove('pm','pp')};
+  el.addEventListener('contextmenu',e=>e.preventDefault());
+  el.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch(_){}
+    const r=el.getBoundingClientRect();let lx=e.clientX-r.left;if(rot)lx=r.width-lx;side=lx<r.width/2?-1:1;x0=e.clientX;y0=e.clientY;acc=0;sw=false;fired=false;down=true;
+    el.classList.add(side<0?'pm':'pp');
+    hold=setTimeout(()=>{fired=true;plLife(i,side);let k=0;rep=setInterval(()=>{if(!el.isConnected||!down)return stop();k++;plLife(i,side*(k>=10?5:1))},k>=10?260:130)},450)});
+  el.addEventListener('pointermove',e=>{if(!down)return;const dy=(e.clientY-y0)*(rot?-1:1);
+    if(!sw&&(Math.abs(dy)>16||Math.abs(e.clientX-x0)>16)){sw=true;stop();el.classList.remove('pm','pp')}
+    if(sw){const s=Math.trunc(-dy/24);if(s!==acc){plLife(i,s-acc);acc=s}}});
+  el.addEventListener('pointerup',()=>{if(!down)return;const tap=!sw&&!fired;end();if(tap)plLife(i,side)});
+  el.addEventListener('pointercancel',end)}
+function plLife(i,d){if(!d||!PLG)return;const p=PLG.players[i],was=plGOut(p);p.life+=d;plGSave();plBuzz();
+  const pd=PLPD[i]=PLPD[i]||{d:0,t:0};pd.d+=d;clearTimeout(pd.t);pd.t=setTimeout(()=>plLifeDone(i),1800);
+  const v=$('#plv'+i),dl=$('#pldl'+i);if(v){v.textContent=p.life;v.classList.remove('up','dn');void v.offsetWidth;v.classList.add(d>0?'up':'dn')}
+  if(dl){dl.textContent=pd.d?(pd.d>0?'+':'−')+Math.abs(pd.d):'±0';dl.className='plqdl on '+(pd.d>0?'g':pd.d<0?'l':'')}
+  if(plGOut(p)!==was){const q=$(`.plq[data-i="${i}"]`);if(q)q.classList.toggle('out',plGOut(p))}}
+function plLifeDone(i){const pd=PLPD[i];delete PLPD[i];if(pd&&pd.d&&PLG){const g=PLG;g.log=g.log||[];g.log.push({t:g.turn,p:i,d:pd.d,l:g.players[i].life});if(g.log.length>300)g.log.shift();plGSave()}
+  const dl=$('#pldl'+i);if(dl)dl.classList.remove('on')}
+/* ⋯ player details (inside that player's panel, so it faces them) */
+function plDetOpen(k){PLDET=k;plGDraw()}
+function plColSet(i,k){PLG.players[i].col=k;plGSave();plGDraw()}
+function plDet(i){const g=PLG,P=g.players,p=P[i],row=(lab,m,v,pl)=>`<div class="plc"><span>${lab}</span><button onclick="${m}">−</button><b>${v}</b><button onclick="${pl}">＋</button></div>`;
+  return `<div class="pldh"><b>${esc(p.name)}</b><button class="pri" onclick="plDetOpen(-1)">✓ Done</button></div>
+  ${row('❤ Life',`plL(${i},-1)`,p.life,`plL(${i},1)`)}${row('☠ Poison',`plCt(${i},'poison',-1)`,p.poison,`plCt(${i},'poison',1)`)}
+  ${g.cmd?P.map((o,j)=>j===i?'':row(`⚔ <small>from</small> ${esc(o.name)}`,`plCd(${i},${j},-1)`,p.cd[j]||0,`plCd(${i},${j},1)`)).join(''):''}
+  ${Object.keys(p.ctr).map(k=>{const a=esc(JSON.stringify(k));return row(esc(k),`plCt(${i},${a},-1)`,p.ctr[k],`plCt(${i},${a},1)`)}).join('')}
+  <div class="pldb"><button onclick="plCtNew(${i})">＋ Counter</button><button onclick="plGone(${i})">${p.gone?'↺ Back in':'🏳 Out'}</button></div>
+  <div class="pldots">${PLPAL.map((c,k)=>`<button class="${(p.col!=null?p.col:i)%PLPAL.length===k?'on':''}" style="background:linear-gradient(135deg,${c[0]},${c[1]})" onclick="plColSet(${i},${k})" aria-label="Color ${k+1}"></button>`).join('')}</div>`}
+/* ☰ centre menu and other sheets (upright, over the table; tapping outside the box only closes the box) */
+function plSheet(h){const L=$('#plgame');if(!L)return;let s=$('#plsheet');if(!s){s=document.createElement('div');s.id='plsheet';s.onclick=e=>{if(e.target===s)plSheetClose()};L.appendChild(s)}s.innerHTML=`<div class="plsbox">${h}</div>`}
+function plSheetClose(){const s=$('#plsheet');if(s)s.remove()}
+function plHub(){const g=PLG;if(!g)return;const P=g.players,log=(g.log||[]).slice().reverse();
+  plSheet(`<div class="plsh"><span><b>Turn ${g.turn}</b> · ${esc(P[g.act].name)}’s turn</span><button onclick="plSheetClose()">✕</button></div>
+  <button class="pri big" style="width:100%" onclick="plGTurn();plSheetClose()">▶ Next turn</button>
+  <div class="pldice"><button onclick="plRoll(6)">🎲 d6</button><button onclick="plRoll(20)">🎲 d20</button><button onclick="plRoll(0)">🪙 Coin</button><button onclick="plRoll(-1)">🎯 Who starts?</button></div>
   <div class="plroll" id="plroll">${esc(g.roll||'')}</div>
-  <div class="plgrid">${P.map((p,i)=>`<div class="plp${i===g.act?' act':''}${plGOut(p)?' out':''}" style="border-top:5px solid ${PLCOL[i%6]}">
-    <div class="pln">${plGOut(p)?'💀 ':''}${esc(p.name)}</div><div class="pld">${esc(p.deck||'')}</div>
-    <div class="pll"><button onclick="plL(${i},-1)">−</button><span class="plv">${p.life}</span><button onclick="plL(${i},1)">＋</button></div>
-    <div class="plbar" style="justify-content:center;margin:0 0 4px"><button onclick="plL(${i},-5)">−5</button><button onclick="plL(${i},5)">+5</button></div>
-    <div class="plc"><span>☠ Poison</span><button onclick="plCt(${i},'poison',-1)">−</button><b>${p.poison}</b><button onclick="plCt(${i},'poison',1)">＋</button></div>
-    ${g.cmd?P.map((o,j)=>j===i?'':`<div class="plc"><span title="Commander damage from ${esc(o.name)}">⚔ from ${esc(o.name)}</span><button onclick="plCd(${i},${j},-1)">−</button><b>${p.cd[j]||0}</b><button onclick="plCd(${i},${j},1)">＋</button></div>`).join(''):''}
-    ${Object.keys(p.ctr).map(k=>`<div class="plc"><span>${esc(k)}</span><button onclick="plCt(${i},${esc(JSON.stringify(k))},-1)">−</button><b>${p.ctr[k]}</b><button onclick="plCt(${i},${esc(JSON.stringify(k))},1)">＋</button></div>`).join('')}
-    <div class="plbar" style="justify-content:center;margin-top:4px"><button style="font-size:12px;padding:4px 8px" onclick="plCtNew(${i})">＋ Counter</button><button style="font-size:12px;padding:4px 8px" onclick="plGone(${i})">${p.gone?'↺ Back in':'🏳 Out'}</button></div></div>`).join('')}</div>
-  <p class="mut" style="font-size:12px;margin:2px 0 8px">A player is out at 0 life, 10 poison or 21 commander damage from one commander. Commander damage also takes life. Everything is kept on this device until you end the game, even if you close the app.</p>
-  <div class="row"><button class="pri" onclick="plGEnd()">🏁 End game & record result</button></div><div class="row"><button onclick="plLayerClose()">Hide (keep playing later)</button><button class="danger" onclick="plGCancel()">Cancel game (don’t save)</button></div>`}
+  <details class="plhist"><summary>📜 Life history (${log.length})</summary>${log.length?log.slice(0,60).map(e=>`<div><span class="mut">T${e.t}</span><span>${esc((P[e.p]||{}).name||'?')}</span><b class="${e.d>0?'plok':'plbad'}">${e.d>0?'+':'−'}${Math.abs(e.d)}</b><span class="mut">→ ${e.l}${e.cd!=null?' ⚔':''}</span></div>`).join(''):'<p class="mut">Nothing yet.</p>'}</details>
+  <button style="width:100%;margin-top:10px" onclick="plGEnd()">🏁 End game & record result</button>
+  <div class="row"><button onclick="plLayerClose()">Hide (keep playing later)</button><button class="danger" onclick="plGCancel()">✕ Cancel game</button></div>
+  <p class="mut" style="font-size:12px;margin:8px 0 0">Out at 0 life, 10 poison or 21 commander damage from one commander. Commander damage also takes life. The game is kept on this device until you end it, even if you close the app. <a href="#" onclick="plSheetClose();try{localStorage.removeItem('mtg_gtip_v1')}catch(e){};plGDraw();return false">Show the how-to again</a></p>`)}
 function plL(i,n){const p=PLG.players[i];p.life+=n;plGSave();plGDraw()}
 function plCt(i,k,n){const p=PLG.players[i];if(k==='poison')p.poison=Math.max(0,p.poison+n);else{p.ctr[k]=Math.max(0,(p.ctr[k]||0)+n)}plGSave();plGDraw()}
-function plCd(i,j,n){const p=PLG.players[i],v=Math.max(0,(p.cd[j]||0)+n);if(v!==(p.cd[j]||0)){p.life-=v-(p.cd[j]||0);p.cd[j]=v}plGSave();plGDraw()}
+function plCd(i,j,n){const g=PLG,p=g.players[i],o=p.cd[j]||0,v=Math.max(0,o+n);if(v!==o){p.life-=v-o;p.cd[j]=v;g.log=g.log||[];g.log.push({t:g.turn,p:i,d:o-v,l:p.life,cd:j})}plGSave();plGDraw()}
 async function plCtNew(i){const k=await askText('Name the counter\n\nFor example Energy, Experience, Monarch or Storm.','Energy');if(!k||!k.trim())return;PLG.players[i].ctr[k.trim()]=PLG.players[i].ctr[k.trim()]||0;plGSave();plGDraw()}
 function plGone(i){const p=PLG.players[i];p.gone=!p.gone;plGSave();plGDraw()}
 function plGTurn(){const g=PLG,n=g.players.length;let a=g.act;for(let k=0;k<n;k++){a=(a+1)%n;if(!plGOut(g.players[a]))break}if(a<=g.act)g.turn++;g.act=a;plGSave();plGDraw()}
-function plRoll(n){const g=PLG,r=n===0?(Math.random()<.5?'🪙 Heads':'🪙 Tails'):n<0?`🎯 ${g.players[Math.floor(Math.random()*g.players.length)].name} goes first`:`🎲 d${n}: ${1+Math.floor(Math.random()*n)}`;
-  if(n<0){const k=g.players.findIndex(p=>r.includes(p.name+' goes'));if(k>=0)g.act=k}g.roll=r;plGSave();plGDraw()}
+function plRoll(n){const g=PLG,P=g.players,pick=()=>n===0?(Math.random()<.5?'🪙 Heads':'🪙 Tails'):n<0?`🎯 ${P[Math.floor(Math.random()*P.length)].name}`:`🎲 ${1+Math.floor(Math.random()*n)}`;
+  const el=$('#plroll');let k=0;clearInterval(window.PLROLLT);if(el)el.classList.add('spin');
+  window.PLROLLT=setInterval(()=>{if(el)el.textContent=pick();if(++k<9)return;clearInterval(window.PLROLLT);
+    const w=n<0?Math.floor(Math.random()*P.length):-1,r=n===0?pick():n<0?`🎯 ${P[w].name} goes first`:`🎲 d${n}: ${1+Math.floor(Math.random()*n)}`;
+    if(n<0){g.act=w}g.roll=r;plGSave();if(el){el.textContent=r;el.classList.remove('spin')}if(n<0)plGDraw();plBuzz()},70)}
 function plGEnd(){const g=PLG,alive=g.players.map((p,i)=>i).filter(i=>!plGOut(g.players[i]));
-  $('#plg').innerHTML=`<h3>🏁 Who won?</h3>${alive.length===1?`<p class="mut">${esc(g.players[alive[0]].name)} is the only player left.</p>`:''}
+  plSheet(`<h3 style="margin-top:0">🏁 Who won?</h3>${alive.length===1?`<p class="mut">${esc(g.players[alive[0]].name)} is the only player left.</p>`:''}
   <div class="row" style="flex-direction:column">${g.players.map((p,i)=>`<button class="${alive.length===1&&alive[0]===i?'pri':''}" onclick="plGSaveRes(${i})">🏆 ${esc(p.name)}${p.deck?` <span class="mut">(${esc(p.deck)})</span>`:''}</button>`).join('')}<button onclick="plGSaveRes(-1)">🤝 Draw</button></div>
-  <div class="f"><label>Notes (optional)</label><input id="plnote" placeholder="e.g. won with a big Overrun turn"></div><div class="row"><button onclick="plGDraw()">← Back to the game</button><button class="danger" onclick="plGCancel()">Cancel game (don’t save)</button></div>`}
+  <div class="f"><label>Notes (optional)</label><input id="plnote" placeholder="e.g. won with a big Overrun turn"></div><div class="row"><button onclick="plSheetClose()">← Back to the game</button><button class="danger" onclick="plGCancel()">End without saving</button></div>`)}
 async function plGSaveRes(w){const g=PLG,note=($('#plnote')||{}).value||'',me=g.players.find(p=>p.me);
   const res=w<0?'a draw':g.players[w].me?'a win for you':`a win for ${g.players[w].name}`;
   if(!(await ask(`Save this game to your game record?\n\n${g.fmt}, ${g.turn} turns, ${res}.${me&&me.deck?`\nYour deck: ${me.deck}`:'\nYou didn’t pick a deck, so it only counts in your overall record.'}\n\nOK = Save game\nCancel = Back`)))return;
