@@ -1511,15 +1511,20 @@ READING CARDS (important — check the exact wording before you count a card tow
    fxManaCheck(list,n): list = [{c,q}] main deck → land count vs a curve-based target (Frank Karsten's formula: 60 cards ≈ 19.6 + 1.9 × average mana value − 0.28 × cheap ramp/draw; 100 cards ≈ 31.4 + 3.1 × avg − 0.28 × …; 40 cards = ⅔ of the 60 one),
    curve buckets, color sources (every land counts for each color it makes or can fetch, fetch lands / dual lands / “any color” lands included; cheap rocks and dorks too) vs the sources needed for a 90% chance to cast the hardest card of that color on curve.
    fxManaSuggest picks lands from the user's collection only when the deck is short of cards AND short of lands: nonbasic and fetch lands that make the short colors first, then basics. Nothing is added until the user taps “Add these lands”. */
+/* X costs (owner request): a card like {X}{G} is not a 1-drop — its mana value in hand is only the fixed part. fxXN = how many {X} are in the (front face) cost.
+   Curves give X cards their own “X” column (fxMV → 8); mana checks count them as cast with X = 2 (fxMVA: mana value + 2 per X), so they don't pull the land count down or look like cheap plays. */
+const fxXN=c=>c&&!/Land/.test(c.type||'')?(String(c.cost||'').split('//')[0].match(/\{X\}/gi)||[]).length:0;
+const fxMVA=c=>Math.max(0,Math.round(parseFloat(c.cmc)||0))+2*fxXN(c);
+const fxMVTxt=c=>`${c.cmc}${fxXN(c)?' + X':''}`;
 const fxMbRamp=c=>!plIsLand(c)&&(plIsRock(c)||/search your library for [^.]*land[^.]*battlefield|put (?:a|an|up to \w+) [^.]*land cards? [^.]*onto the battlefield/i.test(plTxt(c)));
 const fxMbFetch=c=>plIsLand(c)&&/search your library for/i.test(plTxt(c));
 /* colored sources for a 90% chance to cast a card on curve (Frank Karsten's tables, mulligans included) — [symbols 1/2/3][turn 1..6]; other deck sizes are scaled from the nearest table */
 const FXKT={40:[[9,9,8,7,7,6],[0,14,12,11,10,9],[0,0,16,14,13,12]],60:[[14,13,12,11,10,9],[0,21,18,16,15,14],[0,0,23,21,19,18]],100:[[19,19,18,16,15,14],[0,30,28,26,24,22],[0,0,36,33,31,29]]};
 function fxKSrc(size,k,turn){const b=size<=50?40:size<=80?60:100,t=FXKT[b][Math.min(3,k)-1][Math.min(6,Math.max(k,turn))-1]+(k>3?2:0);return Math.round(t*size/b)}
 function fxManaCheck(list,n){list=(list||[]).filter(x=>x&&x.c&&x.q>0);const N=sum(list,x=>x.q),size=Math.max(n||0,N)||60;let lands=0,ramp=0,cheap=0,mv=0,spells=0,fetch=0,nonb=0;
-  const curve=[0,0,0,0,0,0,0],src={W:0,U:0,B:0,R:0,G:0},need={};
+  const curve=[0,0,0,0,0,0,0,0],src={W:0,U:0,B:0,R:0,G:0},need={};
   list.forEach(({c,q})=>{const p=plProd(c);if(plIsLand(c)){lands+=q;if(!fxBasic(c))nonb+=q;if(fxMbFetch(c))fetch+=q}else if(!fxMbRamp(c))return;'WUBRG'.split('').forEach(k=>{if(p.has(k)||p.has('*'))src[k]+=q})});
-  list.forEach(({c,q})=>{if(plIsLand(c))return;const m=Math.max(0,Math.round(+c.cmc||0)),t=plTxt(c);spells+=q;mv+=m*q;curve[Math.min(6,m)]+=q;if(fxMbRamp(c))ramp+=q;
+  list.forEach(({c,q})=>{if(plIsLand(c))return;const m=fxMVA(c),t=plTxt(c);spells+=q;mv+=m*q;curve[fxXN(c)?7:Math.min(6,m)]+=q;if(fxMbRamp(c))ramp+=q;
     if(m<=2&&(fxMbRamp(c)||/\bdraws? (?:a|an|one|two|three|\d+) cards?/i.test(t)))cheap+=q;
     const pp=plPipsOf(c);Object.keys(pp).forEach(k=>{if(!(k in src))return;const turn=Math.max(1,m,pp[k]),x={c,k:pp[k],turn,goal:fxKSrc(size,pp[k],turn)};if(!need[k]||x.goal>need[k].goal)need[k]=x})});
   const avg=spells?mv/spells:0,base=size>=85?31.42+3.13*avg:19.59+1.9*avg,sc=size>=85?size/100:size/60;
@@ -1556,10 +1561,10 @@ function fxManaAIText(M,gap,owned){const iss=fxManaIssues(M,gap);if(!iss.length)
   return `\nMANA BASE CHECK (by the app, counting fetch lands and nonbasic lands for every color they make or can find):\n- ${iss.join('\n- ')}${owned&&owned.length?`\nLands I own that fit the colors and aren’t in the deck: ${owned.map(x=>x.c.name).join(', ')}.`:''}\nFix the mana base only where it helps: ${M.short>0?(gap>0?'use some of the open slots for lands (good nonbasic / fetch lands for the short colors first, then basics)':'swap the weakest spells for lands (good nonbasic / fetch lands for the short colors first, then basics)'):M.over>0?'swap extra lands for spells that fit the plan':'improve the color sources (swap a basic land for a land that makes the short color)'}. Don’t pad the deck with lands it doesn’t need.`}
 /* the box on the Deck Generator preview / Optimize suggestions; v = 'G' or 'OPT' */
 function fxManaBox(v,M,gap,sug,added,owned){if(!M||!M.N)return '';const iss=fxManaIssues(M,gap),ok=!iss.length,sq=sum(sug||[],x=>x.n);
-  const cv=['0','1','2','3','4','5','6+'].map((l,k)=>M.curve[k]?`${l}: <b>${M.curve[k]}</b>`:'').filter(Boolean).join(' · ');
+  const cv=['0','1','2','3','4','5','6+','X'].map((l,k)=>M.curve[k]?`${l}: <b>${M.curve[k]}</b>`:'').filter(Boolean).join(' · ');
   return `<div class="sec" style="margin:10px 0"><h4 style="margin:0 0 4px">🌍 Mana base check ${ok?'<span class="plok">✓ looks right</span>':'<span class="plmid">· worth a look</span>'}</h4>
   <p class="mut" style="margin:0 0 4px;font-size:13px"><b>${M.lands}</b> lands${M.nonb?` (${M.nonb} nonbasic${M.fetch?`, ${M.fetch} fetch`:''})`:''}${M.ramp?` + ${M.ramp} ramp/mana cards`:''}. For this curve (average mana value ${M.avg.toFixed(2)}${M.cheap?`, ${M.cheap} cheap ramp/draw`:''}) about <b>${M.target}</b> lands is right (${M.lo}–${M.hi} is fine).</p>
-  ${cv?`<p class="mut" style="margin:0 0 4px;font-size:13px">Curve (mana value: spells): ${cv}</p>`:''}
+  ${cv?`<p class="mut" style="margin:0 0 4px;font-size:13px">Curve (mana value: spells): ${cv}${M.curve[7]?` <span style="font-size:11px">(X = cards with X in the cost, counted as cast with X = 2)</span>`:''}</p>`:''}
   ${M.rows.length?tbl(['Color','Sources','Needs','For'],M.rows.map(r=>[{h:symImg(r.k)},r.src,{h:r.short?`<span class="plbad">${r.goal} (${r.short} short)</span>`:`<span class="plok">✓ ${r.goal}</span>`},{h:`${cl(r.worst.c.name)} <span class="mut" style="font-size:11px">${r.worst.k}× by turn ${r.worst.turn}</span>`}])):''}
   ${iss.length?`<ul style="margin:6px 0 0 18px;padding:0;font-size:13px">${iss.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
   ${added?`<p style="margin:8px 0 0">✓ Added ${fxPl(added,'land')} from the mana check. <button style="padding:2px 9px" onclick="fxManaAdd('${v}',0)">↺ Undo</button></p>`:sq?`<p style="margin:8px 0 2px">The deck is ${fxPl(gap,'card')} short and needs more lands. Suggested from your collection:</p><ul style="margin:0 0 6px 18px;padding:0;font-size:13px">${sug.map(x=>`<li>${x.n}× ${cl(x.c.name)} <span class="mut">${esc(x.why)}</span></li>`).join('')}</ul><button class="pri" onclick="fxManaAdd('${v}',1)">＋ Add ${sq===1?'this land':'these '+sq+' lands'}</button>${gap>sq?`<p class="mut" style="font-size:12px;margin:4px 0 0">The other ${gap-sq} open slot${gap-sq>1?'s':''} should be spells — use “Find more cards that fit” below.</p>`:''}`:gap>0&&!M.short?`<p class="mut" style="font-size:12px;margin:6px 0 0">The deck has enough lands, so the app doesn’t fill the ${fxPl(gap,'open slot')} with lands — use “Find more cards that fit” below.</p>`:''}
@@ -1612,7 +1617,7 @@ function fxOptView(m,i){const d=D.decks[i],F=dfmt(d.format),L=d.cards,tot=fxMain
   if(OPT.res)fxOptPrev()}
 function fxOptPrompt(){const i=OPT.deck,d=D.decks[i],F=dfmt(d.format),al=optAllowed(),cc=optCols(d,F),cmdC=F.cmd&&d.commander&&findCard(d.commander),inDeck={},tot=fxMainN(d.cards);
   d.cards.forEach(e=>{const k=norm(e.name);inDeck[k]=(inDeck[k]||0)+e.qty});
-  const desc=c=>`${c.type} | ${c.colors===undefined||c.ci||c.cost||c.text?fxColTxt(c):c.colors} | MV ${c.cmc}`,rel=fxGoalRel(OPT.goal),dc=e=>findCard(e.name)||(e.type?{name:e.name,type:e.type,colors:e.colors||'',cmc:e.cmc||0,text:''}:null);
+  const desc=c=>`${c.type} | ${c.colors===undefined||c.ci||c.cost||c.text?fxColTxt(c):c.colors} | MV ${fxMVTxt(c)}`,rel=fxGoalRel(OPT.goal),dc=e=>findCard(e.name)||(e.type?{name:e.name,type:e.type,colors:e.colors||'',cmc:e.cmc||0,text:''}:null);
   const deckRows=d.cards.filter(e=>fxMainQ(e)>0).map(e=>{const c=dc(e);return `${fxMainQ(e)} ${e.name}${c?' | '+desc(c)+fxPromptTxt(c,true):''}`}),sideRows=d.cards.filter(e=>e.side>0).map(e=>{const c=dc(e);return `${e.side} ${e.name}${c?' | '+desc(c)+fxPromptTxt(c,true):''}`}),sok=fxSideOK(d)&&!!OPT.side;
   const rows=D.cards.filter(c=>isReal(c)&&optLegal(c,F)&&!(F.leg&&c.custom)&&(F.cmd||!fxCmdOnly(c))&&(!cc.cols.length||okColor(c,cc.cols)))
     .map(c=>({c,a:Math.min(aiAvail(c,al),Math.max(0,copyCap(c,F)-(inDeck[norm(c.name)]||0)))})).filter(x=>x.a>0).map(({c,a})=>`${c.name} | ${desc(c)} | available ${a}${fxPromptTxt(c,rel(c))}`);
@@ -1866,17 +1871,18 @@ async function fxMissGot(i,k){const d=D.decks[i],m=d.miss[k];let q=m.qty;if(m.qt
 /* ---------- Deck viewer filter / search: tap a card type or a mana-curve bar, or open 🔍 Search deck ---------- */
 function fxDF(d){if(!V.df||V.dfd!==d.name){V.df={q:'',ty:[],mv:[],col:[]};V.dfd=d.name}return V.df}
 const fxDFOn=F=>!!(F.q||F.ty.length||F.mv.length||F.col.length);
-const fxMV=c=>Math.min(7,Math.round(parseFloat(c.cmc)||0));
+const fxMV=c=>fxXN(c)?8:Math.min(7,Math.round(parseFloat(c.cmc)||0));
+const fxMVLab=k=>k===8?'X':k===7?'7+':k;
 function fxDFMatch(F,c){const q=F.q.trim().toLowerCase();if(q&&!(String(c.name||'').toLowerCase().includes(q)||String(c.text||'').toLowerCase().includes(q)||String(c.type||'').toLowerCase().includes(q)))return false;
   if(F.ty.length&&!F.ty.includes(c.type||'Other'))return false;if(F.mv.length&&(/Land/.test(c.type||'')||!F.mv.includes(fxMV(c))))return false;
   if(F.col.length){const ci=fxCI(c);if(!F.col.some(k=>k==='C'?!ci.length:ci.includes(k)))return false}return true}
-const fxDFLabel=F=>[F.q.trim()?`“${F.q.trim()}”`:'',F.ty.join(' or '),F.mv.length?'mana value '+F.mv.map(k=>k===7?'7+':k).join('/'):'',F.col.length?F.col.map(k=>k==='C'?'colorless':CLRN[k]).join(' or '):''].filter(Boolean).join(' · ');
+const fxDFLabel=F=>[F.q.trim()?`“${F.q.trim()}”`:'',F.ty.join(' or '),F.mv.length?'mana value '+F.mv.map(fxMVLab).join('/'):'',F.col.length?F.col.map(k=>k==='C'?'colorless':CLRN[k]).join(' or '):''].filter(Boolean).join(' · ');
 function fxDFTog(k,v){const d=D.decks[V.deck];if(!d)return;const F=fxDF(d);F[k]=F[k].includes(v)?F[k].filter(x=>x!==v):[...F[k],v];render();if($('#modal').classList.contains('open')&&$('#dfres'))fxDeckFind(true)}
 function fxDFClear(){if(V.df){V.df={q:'',ty:[],mv:[],col:[]}}{const qi=$('#dfq');if(qi){qi.value='';qi.dispatchEvent(new Event('input'))}}render();if($('#dfres'))fxDeckFind(true)}
 function fxDeckFind(again){const i=V.deck,d=D.decks[i];if(!d)return;const F=fxDF(d),ents=fxDeckCards(i).map(e=>({e,c:findCard(e.name)||e})),types=[...new Set(ents.map(x=>x.c.type||'Other'))].sort();
   const hits=ents.filter(({c})=>fxDFMatch(F,c)),chip=(k,v,lab,on)=>`<button class="pipb ${on?'on':''}" style="width:auto;padding:4px 10px" onclick="fxDFTog('${k}',${esc(JSON.stringify(v))})">${lab}</button>`;
   const body=`<div class="f" style="margin:0"><label>Card types</label><div class="chips">${types.map(t=>chip('ty',t,esc(t)+' '+sum(ents.filter(x=>(x.c.type||'Other')===t).map(x=>x.e)),F.ty.includes(t))).join('')}</div>
-    <label>Mana value <span class="mut">(non-land)</span></label><div class="chips">${[0,1,2,3,4,5,6,7].map(k=>chip('mv',k,k===7?'7+':k,F.mv.includes(k))).join('')}</div>
+    <label>Mana value <span class="mut">(non-land)</span></label><div class="chips">${[0,1,2,3,4,5,6,7,8].map(k=>chip('mv',k,fxMVLab(k),F.mv.includes(k))).join('')}</div>
     <label>Colors</label><div class="chips">${[...CLR,'C'].map(k=>`<button class="pipb ${F.col.includes(k)?'on':''}" title="${k==='C'?'Colorless':CLRN[k]}" onclick="fxDFTog('col','${k}')">${k==='C'?'◇':symImg(k)}</button>`).join('')}</div></div>
     <p class="mut" style="margin:10px 0 4px"><b>${sum(hits.map(x=>x.e))}</b> of ${sum(ents.map(x=>x.e))} cards match${fxDFOn(F)?' · '+esc(fxDFLabel(F)):''}</p>
     <div>${hits.slice(0,80).map(({e,c})=>`<div class="res" onclick="showCard(${esc(JSON.stringify(e.name))})"><span>${e.qty}× ${esc(e.name)} ${costHtml(c.cost||'')}<br><span class="mut" style="font-size:12px">${esc(c.type||'')}</span></span></div>`).join('')||'<p class="mut">Nothing matches.</p>'}</div>`;

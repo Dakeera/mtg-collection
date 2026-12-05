@@ -319,7 +319,7 @@ function plPipsOf(c){const o={};(String(c.cost||'').match(/\{([^}]+)\}/g)||[]).f
 function plMana(i){const L=plMain(i),N=sum(L,x=>x.q),pips={},need={};let lands=0,rocks=0;const src={W:0,U:0,B:0,R:0,G:0};
   L.forEach(({c,q})=>{if(plIsLand(c)){lands+=q;const p=plProd(c);'WUBRG'.split('').forEach(k=>{if(p.has(k)||p.has('*'))src[k]+=q});return}
     if(plIsRock(c)){rocks+=q;const p=plProd(c);'WUBRG'.split('').forEach(k=>{if(p.has(k)||p.has('*'))src[k]+=q})}
-    const pp=plPipsOf(c),t=Math.max(1,Math.round(+c.cmc||0));Object.keys(pp).forEach(k=>{pips[k]=(pips[k]||0)+pp[k]*q;const turn=Math.max(t,pp[k]),pr=plAtLeast(N,src[k]||0,6+turn,pp[k]);(need[k]=need[k]||[]).push({c,k:pp[k],turn})})});
+    const pp=plPipsOf(c),t=Math.max(1,fxMVA(c));Object.keys(pp).forEach(k=>{pips[k]=(pips[k]||0)+pp[k]*q;const turn=Math.max(t,pp[k]),pr=plAtLeast(N,src[k]||0,6+turn,pp[k]);(need[k]=need[k]||[]).push({c,k:pp[k],turn})})});
   const cols='WUBRG'.split('').filter(k=>pips[k]);
   const rows=cols.map(k=>{let worst=null;(need[k]||[]).forEach(x=>{x.p=plAtLeast(N,src[k],6+x.turn,x.k);if(!worst||x.p<worst.p)worst=x});
     let goal=0;if(worst){for(let K=0;K<=N;K++){if(plAtLeast(N,K,6+worst.turn,worst.k)>=0.9){goal=K;break}}}
@@ -330,7 +330,7 @@ const plCats=[
   ['Ramp & mana',c=>!plIsLand(c)&&(plIsRock(c)||/search your library for [^.]*land[^.]*battlefield|put (?:a|an|up to \w+) [^.]*land cards? [^.]*onto the battlefield/i.test(plTxt(c)))],
   ['Removal & answers',c=>/destroy target|exile target|deals? (?:\d+|x|that much) damage to (?:any target|target creature|each creature|target [^.]*creature)|target creature (?:an opponent controls )?gets -\d|counter target|fights? (?:target|up to)|return target (?:creature|nonland permanent|permanent)[^.]* to (?:its|their) owner'?s hand|destroy all|exile all|sacrifices? (?:a|an) creature/i.test(plTxt(c))],
   ['Card draw',c=>/\bdraws? (?:a|an|one|two|three|four|x|that many|\d+) cards?|\bdraw cards? equal/i.test(plTxt(c))],
-  ['Cheap plays (mana value 1–2)',c=>!plIsLand(c)&&(+c.cmc||0)>=1&&(+c.cmc||0)<=2]];
+  ['Cheap plays (mana value 1–2)',c=>!plIsLand(c)&&!fxXN(c)&&(+c.cmc||0)>=1&&(+c.cmc||0)<=2]];
 function plOdds(i){const L=plMain(i),N=sum(L,x=>x.q);return plCats.map(([lab,f])=>{const K=sum(L.filter(x=>f(x.c)),x=>x.q);return {lab,K,o7:plAtLeast(N,K,7,1),t3:plAtLeast(N,K,9,1),cards:L.filter(x=>f(x.c)).map(x=>x.c.name)}})}
 function plManaBox(i){const d=D.decks[i];if(!d||!fxMainN(fxDeckCards(i)))return '';const M=plMana(i),O=plOdds(i),N=M.N,lk=O[0].K;
   let lp=[0,0,0];for(let x=0;x<=7;x++){const p=plHg(N,lk,7,x);lp[x<=1?0:x<=5?1:2]+=p}
