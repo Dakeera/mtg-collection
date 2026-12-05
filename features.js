@@ -1534,7 +1534,7 @@ function fxFromUI(v,skip){const S=fxFromS(v),L=fxFromList(v);if(!L.length)return
   <p class="mut" style="margin:6px 0">${on?`${on} of ${fxPl(L.length,'deck')} included. Cards taken from a deck are recorded as a loan; that deck gets a red ★ until you return them or make it permanent.`:'No decks included — only cards that aren’t in any deck will be used.'}</p>`}
 const optAllowed=()=>OPT.noDecks?[]:D.decks.filter((d,k)=>k!==OPT.deck&&OPT.from[d.name]).map(d=>d.name);
 function optCols(d,F){const cmdC=F&&F.cmd&&d.commander&&findCard(d.commander);if(cmdC)return {cols:fxIdCols(cmdC),why:'the '+F.cmdLabel.toLowerCase()+'’s colors'};
-  if(OPT.colors.length)return {cols:OPT.colors,why:'the colors you picked'};const s=new Set();d.cards.forEach(e=>{const c=findCard(e.name);if(c)fxCI(c).forEach(x=>s.add(x))});return {cols:CLR.filter(x=>s.has(x)),why:'the deck’s current colors',soft:true}}
+  if(OPT.colors.length)return {cols:OPT.colors,why:'the colors you picked'};return {cols:fxSpellCols(d.cards),why:'the deck’s current colors',soft:true}}
 const optLegal=(c,F)=>{const k=F&&F.leg||OPT.legal;return !k||!!(c.leg&&(c.leg[k]==='l'||c.leg[k]==='r'))};
 function fxOptView(m,i){const d=D.decks[i],F=dfmt(d.format),L=d.cards,tot=fxMainN(L),cc=optCols(d,F);
   if(OPT.step==='confirm')return fxOptConfirm(m,i);
@@ -1876,7 +1876,9 @@ function fxLastSrcQ(q){let s='';try{s=localStorage.getItem('mtg_lastsrc_v1')||''
   if(s==='Singles Orders')return Object.assign(q,{grp:'Singles Orders',sel:'Singles Orders'});if(G[g]&&G[g].includes(s))return Object.assign(q,{grp:g,sel:s});return q}
 /* Decks list: a color strip (the deck's colors — commander identity for commander decks) and a small picture of the commander / main card */
 const FXCOLHEX={W:'#f3ecc8',U:'#2f7fd0',B:'#6d5a78',R:'#d8402f',G:'#2f9a5a'};
-function fxDeckCols(d){const cm=d.commander&&findCard(d.commander);if(cm)return fxCI(cm);const s=new Set();d.cards.forEach(e=>{const c=findCard(e.name)||e;if(!fxBasic(c))fxCI(c).forEach(x=>s.add(x))});return CLR.filter(x=>s.has(x))}
+// Deck colors come from the non-land cards only (owner rule): lands that make several colors don't change a deck's color.
+function fxSpellCols(cards){const s=new Set();(cards||[]).forEach(e=>{const c=findCard(e.name)||e;if(!/\bLand\b/.test(c.type||''))fxCI(c).forEach(x=>s.add(x))});return CLR.filter(x=>s.has(x))}
+function fxDeckCols(d){const cm=d.commander&&findCard(d.commander);if(cm)return fxCI(cm);return fxSpellCols(d.cards)}
 const fxDeckStrip=d=>{const c=fxDeckCols(d);return `<div class="dkstrip" title="${c.length?esc(c.map(x=>CLRN[x]).join(', ')):'Colorless'}">${(c.length?c:['C']).map(x=>`<i style="background:${FXCOLHEX[x]||'#9a9aa6'}"></i>`).join('')}</div>`};
 function fxDeckThumb(d){let n=d.commander&&artOf(d.commander)?d.commander:'';if(!n){const e=d.cards.map(e=>({e,c:findCard(e.name)})).filter(x=>x.c&&!/Land/.test(x.c.type||'')&&artOf(x.c.name)).sort((a,b)=>(parseFloat(b.c.cmc)||0)-(parseFloat(a.c.cmc)||0))[0];n=e?e.c.name:''}
   const u=n&&artOf(n);return u?`<img class="dkthumb" loading="lazy" src="${esc(u)}" alt="">`:`<div class="dkthumb" style="display:flex;align-items:center;justify-content:center;font-size:22px">🃏</div>`}
