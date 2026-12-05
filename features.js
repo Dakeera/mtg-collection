@@ -1556,7 +1556,31 @@ READING CARDS (important — check the exact wording before you count a card tow
 - Search / tutor (“fetch”) effects: check exactly WHAT they can find (card type, subtype, mana value or power limits, “basic land”), WHERE it goes (hand, battlefield, top of library, graveyard) and what it costs. A card that searches for a creature can’t find an instant or sorcery; “mana value 3 or less” can’t find expensive cards; a land fetch only finds lands. For a tutor plan, decide first which targets are worth finding, then only pick tutors that can really fetch those targets.
 - Check conditions and limits (“only as a sorcery”, “if you control…”, “other”, “nontoken”, “opponent”, “until end of turn”, “each player”) and drawbacks that could hurt this deck.
 - Don’t build chains that need several steps unless every step works as written with cards in this list.
-- Before answering, re-check every card you put in: what does it actually do in THIS deck, and does it serve the goal?`}
+- Before answering, re-check every card you put in: what does it actually do in THIS deck, and does it serve the goal?${fxLegendRules(F)}`}
+/* Legend rule (owner request): only one legendary permanent with the same name can be on the battlefield; extra copies are a choice the AI must explain, and the user can ask for fewer in the follow-up */
+const fxLegendary=c=>!!c&&/\bLegendary\b/i.test(String(c.type||'').split('//')[0])&&!/\b(Instant|Sorcery)\b/i.test(String(c.type||'').split('//')[0]);
+function fxLegendRules(F){if(!F||F.single||(F.max||4)<2)return '';return `
+
+LEGEND RULE (important — the card type line says “Legendary”):
+- Only ONE legendary permanent with the same name can be on the battlefield for each player (creatures, planeswalkers, artifacts, enchantments, lands). If a second copy enters, one of them goes to the graveyard right away. A second copy in hand is often a dead card.
+- So don’t automatically put in ${F.max||4} copies of a legendary card. Decide for each one:
+  • More copies make sense when the deck needs that card early and every game (it is the engine or the main win plan), when its enter/cast ability is worth playing again (the new copy’s ability still happens before the old one goes away), or as a back-up for when the first copy is removed.
+  • Otherwise use 1–2 copies and spend the other slots on different cards that support the plan.
+- Don’t count several copies of the same legendary card as several threats on the battlefield at once.
+- For every legendary permanent you include more than once, say in the explanation after --- why the extra copies are worth it (one short line each).
+`}
+/* [{c,q}] → legendary permanents with more than one copy */
+const fxLegendList=list=>(list||[]).filter(x=>x&&x.c&&x.q>1&&fxLegendary(x.c)).map(x=>({name:x.c.name,q:x.q}));
+/* text for the AI follow-up: the app's legend-rule check + the cards the user wants fewer of (cut = {normName:1}) */
+function fxLegendAIText(list,cut){if(!list||!list.length)return '';cut=cut||{};const fewer=list.filter(x=>cut[norm(x.name)]),ok=list.filter(x=>!cut[norm(x.name)]);
+  return `\nLEGEND RULE CHECK (by the app — only one of each can be on the battlefield at a time):${fewer.length?`\nI want FEWER copies of these legendary cards: ${fewer.map(x=>`${x.name} (now ${x.q})`).join(', ')}. Use 1 copy (2 at most if you explain why it really needs to show up early), and fill the freed slots with other cards that fit the plan.`:''}${ok.length?`\nThe list has several copies of: ${ok.map(x=>`${x.q} ${x.name}`).join(', ')}. Keep the extra copies only if the deck needs the card early or its enter/cast ability is worth playing again — say why in one line each after the ---; otherwise cut them to 1–2 and use the slots for other cards that fit.`:''}`}
+/* box on the Deck Generator preview / Optimize suggestions; v = 'G' or 'OPT' */
+function fxLegendBox(v,list){if(!list||!list.length)return '';const S=v==='G'?G:OPT,cut=S.leg||{};
+  return `<div class="sec" style="margin:10px 0"><h4 style="margin:0 0 4px">👑 Legend rule check</h4>
+  <p class="mut" style="margin:0 0 6px;font-size:13px">Only one legendary permanent with the same name can be on the battlefield — a second copy that enters sends one of them to the graveyard. Extra copies help when you need the card early or its enter ability is worth playing again; the AI was asked to explain why in its explanation.</p>
+  ${tbl(['Copies','Card',''],list.map(x=>{const k=norm(x.name),f=!!cut[k];return [x.q,{h:cl(x.name)},{h:`<button style="padding:2px 9px;min-width:0;${f?'background:#5a1f1f;color:#fff':''}" onclick="fxLegTog('${v}',${esc(JSON.stringify(k))})">${f?'↓ Ask for fewer':'✓ Keep '+x.q}</button>`}]}))}
+  ${list.some(x=>cut[norm(x.name)])?`<p class="mut" style="font-size:12px;margin:4px 0 0">The follow-up below asks the AI for fewer copies of the cards marked “Ask for fewer” and other cards in their place — tap “✨ Ask the AI again” (or “📋 Copy follow-up”).</p>`:`<p class="mut" style="font-size:12px;margin:4px 0 0">Tap a card to ask the AI for fewer copies in the follow-up below. Either way the follow-up asks the AI to justify the extra copies.</p>`}</div>`}
+function fxLegTog(v,k){const S=v==='G'?G:OPT;S.leg=S.leg||{};if(S.leg[k])delete S.leg[k];else S.leg[k]=1;const y=scrollY;if(v==='G')drawPrev();else fxOptPrev();scrollTo(0,y)}
 /* Mana base check (owner request: “don’t just fill with mana — evaluate the whole curve and suggest lands only when it makes sense; consider fetch cards and nonbasic lands”).
    fxManaCheck(list,n): list = [{c,q}] main deck → land count vs a curve-based target (Frank Karsten's formula: 60 cards ≈ 19.6 + 1.9 × average mana value − 0.28 × cheap ramp/draw; 100 cards ≈ 31.4 + 3.1 × avg − 0.28 × …; 40 cards = ⅔ of the 60 one),
    curve buckets, color sources (every land counts for each color it makes or can fetch, fetch lands / dual lands / “any color” lands included; cheap rocks and dorks too) vs the sources needed for a 90% chance to cast the hardest card of that color on curve.
@@ -1676,7 +1700,7 @@ function fxOptPrompt(){const i=OPT.deck,d=D.decks[i],F=dfmt(d.format),al=optAllo
 Deck rules: ${fmtRuleText(F)}${F.prompt?' '+F.prompt:''}
 Deck: ${d.name}${d.commander?`\n${F.cmdLabel||'Commander'}: ${d.commander} (keep it — never remove it)`:''}
 ${fxQualityRules(F,F.n||tot,cc.cols)}
-${(()=>{const cw=fxColW(cc.cols),o={F,ok:c=>optLegal(c,F)&&(!cw.length||okColor(c,cw))&&(F.cmd||!fxCmdOnly(c)),inDeck:c=>inDeck[norm(c.name)]||0,avail:c=>aiAvail(c,al)},M=fxManaCheck(d.cards.filter(e=>fxMainQ(e)>0).map(e=>({c:dc(e),q:fxMainQ(e)})).filter(x=>x.c),F.n||tot);return fxManaAIText(M,0,fxManaOwned(M,o)).replace(/^\n/,'')})()}
+${(()=>{const cw=fxColW(cc.cols),o={F,ok:c=>optLegal(c,F)&&(!cw.length||okColor(c,cw))&&(F.cmd||!fxCmdOnly(c)),inDeck:c=>inDeck[norm(c.name)]||0,avail:c=>aiAvail(c,al)},M=fxManaCheck(d.cards.filter(e=>fxMainQ(e)>0).map(e=>({c:dc(e),q:fxMainQ(e)})).filter(x=>x.c),F.n||tot);return fxManaAIText(M,0,fxManaOwned(M,o)).replace(/^\n/,'')})()}${fxLegendAIText(fxLegendList(d.cards.filter(e=>fxMainQ(e)>0).map(e=>({c:dc(e),q:fxMainQ(e)}))))}
 - Also look for cards already in the deck that don’t fit these rules (e.g. commander-only cards in a deck without a commander, off-color lands, cards with no synergy) and swap them out.
 Goal: ${OPT.goal.trim()||'Review the cards available in my collection and the cards already in my deck, and find a more optimal build: better synergy, a smoother mana curve, the right number of lands and better card quality. Only change what clearly improves the deck.'}
 Format legality: ${legal?'only cards legal in '+legal+' (the list below is already filtered; a card marked restricted may appear only once)':'none — any card is fine'}
@@ -1700,14 +1724,14 @@ ${sideRows.join('\n')||'(empty)'}`:''}
 
 MY AVAILABLE CARDS (name | type | colors | mana value | copies available | rules text${OPT.goal.trim()?' — full text for cards related to the goal, a short summary for the rest':''}):
 ${rows.join('\n')||'(none)'}`}
-async function fxOptCopy(){const F=dfmt(D.decks[OPT.deck].format);if(!F)return toast('Give this deck a deck type first (✎ Edit details)');if((F.leg||OPT.legal)&&!(await ensureLegal()))return;const p=fxOptPrompt();OPT.p0=p;OPT.hist=[];OPT.no={};OPT.rej={};OPT.qty={};OPT.aiNote='';
+async function fxOptCopy(){const F=dfmt(D.decks[OPT.deck].format);if(!F)return toast('Give this deck a deck type first (✎ Edit details)');if((F.leg||OPT.legal)&&!(await ensureLegal()))return;const p=fxOptPrompt();OPT.p0=p;OPT.hist=[];OPT.no={};OPT.rej={};OPT.qty={};OPT.leg={};OPT.aiNote='';
   try{await navigator.clipboard.writeText(p);toast('Prompt copied — paste it into your AI')}catch(e){openM(`<h3>Copy this prompt</h3><textarea rows="12" readonly style="width:100%" onfocus="this.select()">${esc(p)}</textarea>`)}}
 function aiCancel2(){if(OPT.ctl){OPT.cancelled=true;OPT.ctl.abort()}}
 async function fxOptRun(fu){fu=fu===true&&!!OPT.res;const F=dfmt(D.decks[OPT.deck].format);if(!F)return toast('Give this deck a deck type first (✎ Edit details)');
   const key=AIKEY.trim(),model=G.model.trim();if(!key||!model)return toast('Enter a model and your API key first');if((F.leg||OPT.legal)&&!(await ensureLegal()))return;
   let fmsg='',prev='';if(fu){OPT.fu=$('#ofu')?.value??OPT.fu;fmsg=fxOptFuMsg();prev=OPT.reply}
   OPT.busy=true;OPT.fuBusy=fu;OPT.fuErr=fu;OPT.lastFu=fu;OPT.err='';OPT.partial='';OPT.st={};OPT.kw=0;OPT.restart=false;OPT.t0=Date.now();OPT.ctl=new AbortController();OPT.bmsg='Waiting for the AI…';OPT.fixed=0;{const y=scrollY;render();if(fu)scrollTo(0,y)}const tick=setInterval(()=>fxAiTick('o'),1000);let txt='';
-  try{const p=fu?fxOptConv(fmsg):fxOptPrompt();if(!fu){OPT.p0=p;OPT.hist=[];OPT.no={};OPT.rej={};OPT.qty={};OPT.aiNote=''}txt=await fxCallAI(p,{signal:OPT.ctl.signal,maxTokens:6000,st:OPT.st,onText:t=>{OPT.bmsg=fxAiProg(t);fxAiTick('o')}});
+  try{const p=fu?fxOptConv(fmsg):fxOptPrompt();if(!fu){OPT.p0=p;OPT.hist=[];OPT.no={};OPT.rej={};OPT.qty={};OPT.leg={};OPT.aiNote=''}txt=await fxCallAI(p,{signal:OPT.ctl.signal,maxTokens:6000,st:OPT.st,onText:t=>{OPT.bmsg=fxAiProg(t);fxAiTick('o')}});
     if(fu){if(!/^\s*[•*]*\s*(SIDE\s+)?(OUT|IN)\s*:?\s*\d/im.test(txt.split(/^\s*---+\s*$/m)[0])){OPT.aiNote=txt.trim();txt=''}else{(OPT.hist=OPT.hist||[]).push({a:prev,f:fmsg});OPT.aiNote='';OPT.fu=''}}
     for(let t=1;t<=2&&txt&&!OPT.st.take;t++){OPT.reply=txt;{const ta=$('#oreply');if(ta)ta.value=txt}await fxOptRead(true);const r=OPT.res,F2=dfmt(D.decks[OPT.deck].format);if(!r||!F2.n||r.total===F2.n)break;
       const bad=[...r.outs,...r.ins,...(r.souts||[]),...(r.sins||[])].filter(e=>(e.n||0)<e.want).map(e=>`${e.want} ${e.name}: ${String(e.st).replace(/^[✗⚠]\s*/,'')}`);
@@ -1771,7 +1795,8 @@ async function fxOptRead(noFill){const i=OPT.deck,d=D.decks[i],F=dfmt(d.format);
     let M=mk();const sug=total<F.n&&M.short>0?fxManaSuggest(M,Math.min(F.n-total,M.short),o):[];
     if(sug.length&&OPT.mbAdd&&OPT.mbAdd===OPT.reply){sug.forEach(({c,n})=>{const k=norm(c.name);cm[k]=c;let e=L.in.find(x=>x.c&&norm(x.c.name)===k);if(e){e.n+=n;e.want=Math.max(e.want,e.n);e.mbn=(e.mbn||0)+n;e.st+=` · +${n} added by the mana check`}else L.in.push({name:c.name,c,want:n,n,reuse:0,st:'🌍 added by the mana check — the deck needed more lands',fill:true,mb:true,mbn:n});mA[k]=(mA[k]||0)+n;total+=n;filled+=n});M=mk()}
     mana={M,gap:F.n-total,sug:filled?[]:sug,added:filled,owned:fxManaOwned(M,o)}}
-  OPT.res={outs:L.out,ins:L.in,souts:L.sout,sins:L.sin,why,total,stotal,sok,filled,trimmed,refused,mana};if(!noFill||refused)fxOptPrev()}
+  const legend=fxLegendList(Object.keys(mA).filter(k=>mA[k]>1).map(k=>({c:[...L.in,...L.sin].map(e=>e.c).find(c=>c&&norm(c.name)===k)||findCard(k)||(()=>{const e=d.cards.find(x=>norm(x.name)===k);return e&&e.type?{name:e.name,type:e.type}:null})(),q:mA[k]})));
+  OPT.res={outs:L.out,ins:L.in,souts:L.sout,sins:L.sin,why,total,stotal,sok,filled,trimmed,refused,mana,legend};if(!noFill||refused)fxOptPrev()}
 function fxOptPrev(){const r=OPT.res,el=$('#oprev'),d=D.decks[OPT.deck],F=dfmt(d.format);if(!el)return;const so=r.souts||[],si=r.sins||[],no=sum(r.outs,e=>e.n)+sum(so,e=>e.n),ni=sum(r.ins,e=>e.n)+sum(si,e=>e.n);
   if(!r.outs.length&&!r.ins.length&&!so.length&&!si.length){el.innerHTML='<div class="warn">I couldn’t find any “OUT 1 Card” / “IN 1 Card” lines in that reply.</div>';return}
   el.innerHTML=`<h3>Suggested changes</h3>${OPT.fixed?`<p class="mut">The AI’s first answer left the deck at the wrong size, so the app asked it to fix the count${OPT.fixed>1?' (twice)':''}.</p>`:''}${r.trimmed?`<p class="mut">➖ The app took out ${fxPl(r.trimmed,'basic land')} so the deck has exactly ${F.n} cards.</p>`:''}${r.why?`<div class="sec" style="white-space:pre-wrap">${esc(r.why)}</div>`:''}${(()=>{const b=[...r.ins,...si].filter(e=>e.n>0&&e.buy>0),q=sum(b,e=>e.buy),v=sum(b,e=>e.buy*(e.usd||0));return q?`<p class="mut">🛒 ${fxPl(q,'card')} you don’t own${v?` (≈ ${fxMoney(v)})`:''}: they go into the deck marked as missing and show in your Shopping list until you get them.</p>`:''})()}
@@ -1780,7 +1805,7 @@ function fxOptPrev(){const r=OPT.res,el=$('#oprev'),d=D.decks[OPT.deck],F=dfmt(d
   <h4>Put in (${sum(r.ins,e=>e.n)})</h4>${r.ins.length?tbl(['','Qty','Card','Comes from'],r.ins.map((e,k)=>[{h:fxOptTog('ins',k)},{h:fxOptQty('ins',k)},{h:cl(e.name)},e.st])):'<p class="mut">Nothing.</p>'}
   ${so.length||si.length?`<h4>Side deck — take out (${sum(so,e=>e.n)})</h4>${so.length?tbl(['','Qty','Card','Status'],so.map((e,k)=>[{h:fxOptTog('souts',k)},e.n||e.want,{h:cl(e.name)},e.st])):'<p class="mut">Nothing.</p>'}<h4>Side deck — put in (${sum(si,e=>e.n)})</h4>${si.length?tbl(['','Qty','Card','Comes from'],si.map((e,k)=>[{h:fxOptTog('sins',k)},{h:fxOptQty('sins',k)},{h:cl(e.name)},e.st])):'<p class="mut">Nothing.</p>'}`:''}
   <p class="mut">After these changes the deck has <b>${r.total}${F&&F.n?'/'+F.n:''}</b> cards${r.sok?` and the side deck ${r.stotal}/${FXSIDEMAX}`:''}.${F&&F.n&&r.total!==F.n?` <span style="color:#f39c12">That’s ${Math.abs(F.n-r.total)} ${r.total<F.n?'short':'over'}${r.total<F.n?(r.refused?' because of the changes you refused or the copies you lowered':'')+' — see the mana base check below, tap “Find more cards that fit” at the bottom to let the AI fill the gap, or accept and fix it by hand later.':' — there weren’t enough basic lands to take out. You can fix it by hand afterwards.'}</span>`:''}</p>
-  ${r.mana?fxManaBox('OPT',r.mana.M,r.mana.gap,r.mana.sug,r.mana.added,r.mana.owned):''}
+  ${r.mana?fxManaBox('OPT',r.mana.M,r.mana.gap,r.mana.sug,r.mana.added,r.mana.owned):''}${fxLegendBox('OPT',r.legend)}
   ${no+ni?`<button class="pri big" onclick="OPT.step='confirm';render();scrollTo(0,0)">Accept ${Object.values(OPT.no||{}).some(Boolean)?'the changes I kept':'these changes'} ›</button>`:'<div class="warn">None of the suggested changes can be made (see the reasons above).</div>'}
   ${fxOptFuUI()}${fxOptMoreBtn()}`}
 /* bottom button (owner request): after refusing changes, ask the AI for other cards that fit — the same follow-up as “Ask the AI again” */
@@ -1810,7 +1835,7 @@ function aiFuMsg(){const r=G.res,F=dfmt(G.fmt),n=F&&F.n,note=String(G.fu||'').tr
   const tot=sum(r.ents,e=>e.add||0),mbl=r.ents.filter(e=>e.mbn>0).map(e=>`${e.mbn} ${e.name}`);
   return `FOLLOW-UP — I reviewed your deck list.
 ${mbl.length?'I ADDED these lands from the app’s mana base check — keep them:\n'+mbl.join('\n')+'\n':''}${low.length?'I CHANGED how many copies I want (use exactly these numbers):\n'+low.join('\n'):'I kept your card counts.'}${bad.length?'\n\nThe app could not use these lines (reason after the dash):\n'+bad.join('\n'):''}
-${r.mana?fxManaAIText(r.mana.M,r.mana.gap,r.mana.owned):''}
+${r.mana?fxManaAIText(r.mana.M,r.mana.gap,r.mana.owned):''}${fxLegendAIText(r.legend,G.leg)}
 ${note?'\nMY NOTE: '+note+'\n':''}
 Now reply with the COMPLETE deck again in the same format as before (the NAME lines, one "<quantity> <card name>" line per card${aiSideOn(F)?', the SIDEBOARD section':''}, then a line with --- and the explanation). Keep the other cards unless my note asks for changes, use my numbers for the cards above, and replace the missing cards with other cards that fit the deck’s plan${note?' and my note':''} — not just basic lands unless the deck really needs more lands. Follow all the rules from my first message.${n?` With my changes the main deck has ${tot} usable cards; it must have EXACTLY ${n}.`:''}${note?' If my note asks a question, answer it after the --- and still give the complete list.':''}`}
 const aiConv=msg=>`${G.p0||buildPrompt()}\n\n${[...(G.hist||[]),{a:G.reply,f:msg}].map(h=>`YOUR ANSWER:\n${h.a}\n\nMY FOLLOW-UP:\n${h.f}`).join('\n\n')}`;
@@ -1830,7 +1855,7 @@ function fxOptFuMsg(){const r=OPT.res,d=D.decks[OPT.deck],F=dfmt(d.format),L=[['
   return `FOLLOW-UP — I reviewed your suggested changes.
 ${keep.length?'KEEP these changes exactly (I accepted them):\n'+keep.join('\n'):'I did not keep any of your changes.'}
 ${no.length?'\nI REFUSED these — do not suggest them again:\n'+no.join('\n'):''}${old.length?'\nAlso refused earlier — never suggest these:\n'+old.join('\n'):''}${low.length?'\nI LOWERED how many copies I want (use exactly these numbers, don’t raise them again):\n'+low.join('\n'):''}${bad.length?'\nThe app could not use these lines (reason after the dash):\n'+bad.join('\n'):''}
-${r&&r.mana?fxManaAIText(r.mana.M,r.mana.gap,r.mana.owned):''}
+${r&&r.mana?fxManaAIText(r.mana.M,r.mana.gap,r.mana.owned):''}${r?fxLegendAIText(r.legend,OPT.leg):''}
 ${note?'\nMY NOTE: '+note+'\n':''}
 Now reply with the COMPLETE list of changes in the same format as before (OUT / IN${r&&r.sok?' / SIDE OUT / SIDE IN':''} lines, then a line with --- and the explanation): include every change I kept, and replace what I refused, the copies I lowered or what couldn’t be used with other cards that fit the direction of the cards I kept${note?' and my note':''}.${r&&F&&F.n&&r.total<F.n?` With only the changes I kept the deck has ${r.total} cards, so it needs ${F.n-r.total} more — find more good cards that fit; don’t just fill it with basic lands unless the deck really needs more lands.`:''} Follow all the rules from my first message.${F&&F.n?` After your changes the deck must have EXACTLY ${F.n} cards.`:''}${note?' If my note asks a question, answer it after the --- and still give the complete list.':''}`}
 async function fxOptFuCopy(){if(!OPT.res)return;OPT.fu=$('#ofu')?.value??OPT.fu;const m=fxOptFuMsg();try{await navigator.clipboard.writeText(m);toast('Follow-up copied — paste it into the same AI chat')}catch(e){openM(`<h3>Copy this follow-up</h3><textarea rows="12" readonly style="width:100%" onfocus="this.select()">${esc(m)}</textarea>`)}}
