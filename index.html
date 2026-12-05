@@ -202,7 +202,9 @@ async function fxImgRepair(i,fail){const src=i.dataset.fxsrc||i.src;if(!/cards\.
   const nx=st.todo.shift();if(nx){i.addEventListener('load',()=>{FXIMGALT.set(k,nx);fxImgFixCards(src,nx)},{once:true});i.src=nx;return}
   FXIMGALT.delete(k);fxImgNA(i,false,fail)}
 document.addEventListener('error',e=>{const i=e.target;if(i&&i.tagName==='IMG'&&!i.getAttribute('onerror')&&/cards\.scryfall\.io/.test(i.src||''))fxImgRepair(i)},true);
-const artOf=n=>{const c=findCard(n);return (c&&c.custom&&CIMG[c.name])||(c&&c.art)||ART[n]||''};
+/* cards you don't own (🛒 suggestions, shopping list, shared decks): Scryfall data kept in memory so their page shows picture, rules and price (owner request) */
+const FXEXT={},FXEXTB={},extOf=n=>FXEXT[norm(n)]||null;
+const artOf=n=>{const c=findCard(n);return (c&&c.custom&&CIMG[c.name])||(c&&c.art)||ART[n]||(extOf(n)||{}).art||''};
 const imgTag=(n,cls='',big)=>{let u=artOf(n);if(!u)return '';if(big)u=u.replace('/normal/','/large/');return `<img ${cls} loading="lazy" crossorigin="anonymous" src="${esc(u)}" alt="${esc(n)}" onerror="imgErr(this)">`};
 const cl=n=>`<span class="lk" data-card="${esc(n)}">${esc(n)}</span>`;
 const symUrl=k=>'https://svgs.scryfall.io/card-symbols/'+String(k).replace(/\//g,'')+'.svg';
@@ -260,7 +262,14 @@ async function scry(p){const u=p.startsWith('http')?p:'https://api.scryfall.com'
   try{const j=await r.json();if(!nc){const s=JSON.stringify(j);SCRYC.set(u,{t:Date.now(),j:s});if(SCRYC.size>400)SCRYC.delete(SCRYC.keys().next().value);scryCPut(u,s)}return j}catch(e){return null}}
 const sImg=c=>c.image_uris?.normal||c.card_faces?.[0]?.image_uris?.normal||'';
 const sImg2=c=>(c.card_faces&&c.card_faces[0]&&c.card_faces[0].image_uris&&c.card_faces[1]&&c.card_faces[1].image_uris&&c.card_faces[1].image_uris.normal)||'';
-const backUrl=n=>{const c=findCard(n);return (c&&c.art2)||ART2[n]||''};
+const backUrl=n=>{const c=findCard(n);return (c&&c.art2)||ART2[n]||(!c&&(extOf(n)||{}).art2)||''};
+function fxExtPut(sc,alias){const o=Object.assign(fxCardObj(sc,'',0),{leg:legOf(sc.legalities),ci:sc.color_identity||[],art:sImg(sc),art2:sImg2(sc),ext:true});fxSetPrice(o,sc);FXEXT[norm(sc.name)]=o;if(alias)FXEXT[norm(alias)]=o;return o}
+async function fxExtLoad(name){const k=norm(name);if(FXEXT[k]||FXEXTB[k])return;FXEXTB[k]=1;let sc=null;
+  try{sc=await scry('/cards/named?exact='+encodeURIComponent(name))}catch(e){}
+  if(!(sc&&sc.object==='card'))try{sc=await scry('/cards/named?fuzzy='+encodeURIComponent(front(name)))}catch(e){}
+  delete FXEXTB[k];const el=$('#cpload'),here=el&&el.dataset.n===k&&$('#modal').classList.contains('open');
+  if(!(sc&&sc.object==='card')){if(here)el.textContent=navigator.onLine?'Couldn’t find this card on Scryfall — the name may be misspelled.':'You’re offline — the card details load once you’re back online.';return}
+  fxExtPut(sc,name);if(here)showCard(name,true)}
 
 /* ---------- startup ---------- */
 async function init(){
@@ -355,22 +364,23 @@ function zoom(n){const cur=()=>(FACE&&backUrl(n)?backUrl(n):artOf(n)).replace('/
 function flip(n){FACE=!FACE;const im=document.querySelector('.frame img[data-zoom]');if(im)im.src=(FACE&&backUrl(n)?backUrl(n):artOf(n)).replace('/normal/','/large/');const b=document.querySelector('[data-flip]');if(b)b.textContent=FACE?'↻ Show front':'↻ Show back'}
 function showCard(name,keep){
   FACE=false;KEEPSCROLL=keep===true;
-  const c=findCard(name)||{name,colors:'',type:'',subtype:'',text:'',qty:0,source:'',finish:''},u=usage(c.name),has=v=>v&&v!=='None';
+  const own=findCard(name),ext=!own&&extOf(name),c=own||(ext?Object.assign({},ext,{qty:0,source:'',finish:''}):{name,colors:'',type:'',subtype:'',text:'',qty:0,source:'',finish:''}),u=usage(c.name),has=v=>v&&v!=='None',loading=!own&&!ext;let mu;
   const acq=D.acq.filter(a=>norm(a.name)===norm(c.name)),real=isReal(c)&&findCard(c.name),kv=(k,v)=>`<div class="kv"><span>${k}</span><b>${v}</b></div>`;
   const btn=real&&c.custom?`<button class="artbtn" title="Add or change this card's picture" data-cart="${esc(c.name)}">🎨</button>`:real?(['all','some'].includes(fxVerState(c))?`<button class="vfbtn${fxVerState(c)==='some'?' sv':''}" title="${fxVerState(c)==='some'?'Some copies verified — tap to see them':'Artwork verified — tap to change'}" data-vf="${esc(c.name)}">✓</button>`:`<button class="artbtn" title="Change artwork / printing" data-art="${esc(c.name)}">🎨</button>`):'';
   const tags=[c.custom&&{h:'<b style="color:#c39bff">★ Custom card</b>'},c.type,has(c.subtype)&&c.subtype,has(c.colors)&&!(has(c.cost)&&/\{[^}]*[WUBRG][^}]*\}/.test(c.cost))&&{h:colHtml(c.colors)},has(c.cost)&&{h:costHtml(c.cost)},has(c.cmc)&&'MV '+c.cmc,has(c.power)&&`${c.power}/${c.toughness}`].filter(Boolean);
   openM(`<div class="cp"><div class="frame${fxHasFoil(c)?' foil':''}">${imgTag(c.name,`data-zoom="${esc(c.name)}"`,true)||`${fxPh(c)}`}${btn}</div>
   <p class="hint mut">${fxCopiesOn(c)?`Tap the card to see your ${c.qty} copies and their artwork`:artOf(c.name)?'Tap the card to view it full screen':''}</p>${backUrl(c.name)?`<button class="flipbtn" data-flip="${esc(c.name)}">↻ Show back</button>`:''}
-  <h2>${esc(c.name)}</h2><div class="tags">${tags.map(x=>`<span>${x.h!==undefined?x.h:esc(x)}</span>`).join('')}</div>
+  <h2>${esc(c.name)}</h2>${loading?`<p class="mut" id="cpload" data-n="${esc(norm(name))}">Loading card details from Scryfall…</p>`:''}<div class="tags">${tags.map(x=>`<span>${x.h!==undefined?x.h:esc(x)}</span>`).join('')}</div>
   ${c.leg||!has(c.legal)||/^None/.test(c.legal)?'':`<div class="warn">${esc(c.legal)}</div>`}
   ${has(c.text)||has(c.keywords)?`<div class="sec"><h4>Rules</h4>${has(c.text)?`<pre>${symHtml(c.text)}</pre>`:''}${has(c.keywords)?`<p class="mut" style="margin:8px 0 0">${esc(c.keywords)}</p>`:''}</div>`:''}${fxKwBox(c)}${plRulingsBox(c)}
   ${fxUnknownBox(c)}${c.custom?'':legalBox(c)}
-  <div class="sec"><h4>My collection</h4>${kv('Owned',c.qty)}${has(c.finish)?kv('Finish',esc(c.finish)):''}${c.custom||fxBasic(c)?'':kv('Printing',fxCopiesOn(c)?fxCopiesRow(c):c.set&&c.verified?`${esc(c.setName||'')} · ${esc(c.set.toUpperCase())} #${esc(c.cn||'')} <span style="color:var(--gold)">✓ verified</span>`:'<span class="mut">not verified yet — tap 🎨 to choose your artwork</span>')}${fxPriceRow(c)}</div>
+  <div class="sec"><h4>My collection</h4>${own?'':'<p class="mut" style="margin:0 0 6px">🛒 You don’t own this card yet.</p>'+(c.price&&fxUnit(c).Normal?kv('Price',fxMoney(fxUnit(c).Normal)+' <span class="mut" style="font-weight:400;font-size:11px">(Scryfall)</span>'):'')}${kv('Owned',c.qty)}${has(c.finish)?kv('Finish',esc(c.finish)):''}${c.custom||fxBasic(c)||!own?'':kv('Printing',fxCopiesOn(c)?fxCopiesRow(c):c.set&&c.verified?`${esc(c.setName||'')} · ${esc(c.set.toUpperCase())} #${esc(c.cn||'')} <span style="color:var(--gold)">✓ verified</span>`:'<span class="mut">not verified yet — tap 🎨 to choose your artwork</span>')}${fxPriceRow(c)}</div>
   ${fxSrcBox(c)}
-  <div class="sec"><h4>In decks</h4>${u.length?u.map(x=>{const a=x.d.srcs&&x.d.srcs[norm(c.name)],lo=loanedIn(x.d.name,c.name),ms=x.d.miss?fxMissQ(x.d,c.name):0,parts=(a?Object.keys(a).map(s=>`${a[s]} from ${esc(s)}`):[]).concat(lo?[`${lo} borrowed from another deck`]:[]);return kv(esc(x.d.name),'×'+x.q+(parts.length?`<br><span class="mut" style="font-size:12px;font-weight:400">${parts.join(' · ')}</span>`:''))}).join(''):'<span class="mut">Not in any deck</span>'}</div>
+  <div class="sec"><h4>In decks</h4>${u.length?u.map(x=>{const a=x.d.srcs&&x.d.srcs[norm(c.name)],lo=loanedIn(x.d.name,c.name),ms=x.d.miss?fxMissQ(x.d,c.name):0,parts=(a?Object.keys(a).map(s=>`${a[s]} from ${esc(s)}`):[]).concat(lo?[`${lo} borrowed from another deck`]:[]);return kv(esc(x.d.name),'×'+x.q+(parts.length?`<br><span class="mut" style="font-size:12px;font-weight:400">${parts.join(' · ')}</span>`:''))}).join(''):!own&&(mu=D.decks.map(d=>({d,q:sum(d.cards.filter(e=>norm(e.name)===norm(c.name)),e=>e.qty),m:(d.miss||[]).filter(m=>norm(m.name)===norm(c.name))})).filter(x=>x.q>0)).length?mu.map(x=>kv(esc(x.d.name),'×'+x.q+`<br><span class="mut" style="font-size:12px;font-weight:400">${x.m.map(m=>m.st==='ordered'?`📦 ${m.qty} ordered`:`🛒 ${m.qty} to buy`).join(' · ')||'not in your collection'}</span>`)).join(''):'<span class="mut">Not in any deck</span>'}</div>
   ${acq.length?`<div class="sec"><h4>Added in app</h4>${acq.map(a=>kv(esc(a.date),`${esc(a.source)} ×${a.qty}`)).join('')}</div>`:''}
   ${findCard(c.name)?`<div class="sec"><div class="kv"><span>Copies owned</span><b style="display:flex;align-items:center;gap:12px"><button class="qb" data-q="-1" data-qn="${esc(c.name)}">−</button>${c.qty}<button class="qb" data-q="1" data-qn="${esc(c.name)}">＋</button></b></div></div>`:''}
-  ${isReal(c)?`<button class="pri big" data-pd="${esc(c.name)}">Add to a deck…</button>`:''}${plWantBtn(c)}</div>`);
+  ${isReal(c)&&own?`<button class="pri big" data-pd="${esc(c.name)}">Add to a deck…</button>`:''}${plWantBtn(c)}</div>`);
+  if(loading)fxExtLoad(name);
 }
 const cardSources=e=>String(e.source||'').split(', ').map(x=>x.trim()).filter(x=>x&&x!=='None');
 async function dropSource(e,src){

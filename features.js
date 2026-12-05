@@ -1603,7 +1603,7 @@ const fxNoCardSt=x=>(x=x||{}).off?'✗ couldn’t look it up — no connection t
 async function fxBuyLookup(list,store,sel){const items=list.map(e=>({name:e.name,k:norm(e.name)}));const el=$(sel);if(el)el.innerHTML=`<p class="mut">Looking up ${fxPl(items.length,'card')} you don’t own…</p>`;
   try{await fxResolve(items)}catch(e){items.forEach(x=>{if(!x.card)store[x.k]={off:true}});return}
   items.forEach(x=>{const sc=x.card;if(!sc){store[x.k]={none:true,sugs:x.sugs||[]};return}if(sc.digital&&!(sc.games||[]).includes('paper')){store[x.k]={digital:true,name:sc.name};return}
-    const p=sc.prices||{};store[x.k]={name:sc.name,typed:x.fuzzy?x.typed:'',art:sImg(sc),c:Object.assign(fxCardObj(sc,'',0),{leg:legOf(sc.legalities),ci:sc.color_identity||[],usd:+(p.usd||p.usd_foil||p.usd_etched||0)})}})}
+    try{fxExtPut(sc,x.name)}catch(e){}const p=sc.prices||{};store[x.k]={name:sc.name,typed:x.fuzzy?x.typed:'',art:sImg(sc),c:Object.assign(fxCardObj(sc,'',0),{leg:legOf(sc.legalities),ci:sc.color_identity||[],usd:+(p.usd||p.usd_foil||p.usd_etched||0)})}})}
 async function fxOptRead(noFill){const i=OPT.deck,d=D.decks[i],F=dfmt(d.format);if(!F)return toast('Give this deck a deck type first (✎ Edit details)');
   OPT.reply=$('#oreply')?.value??OPT.reply;const parts=OPT.reply.split(/^\s*---+\s*$/m),why=(parts.slice(1).join('\n')).trim(),al=optAllowed(),cmdC=F.cmd&&d.commander&&findCard(d.commander),cc=optCols(d,F),sok=fxSideOK(d)&&!!OPT.side;
   const mainH={},sideH={};d.cards.forEach(e=>{const k=norm(e.name);mainH[k]=(mainH[k]||0)+fxMainQ(e);sideH[k]=(sideH[k]||0)+(e.side||0)});
