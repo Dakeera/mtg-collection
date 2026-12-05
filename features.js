@@ -696,38 +696,88 @@ ${cr(1)}`:''}`}
 const simGet=id=>(D.sims||[]).find(s=>s.id===id);
 function fxSimCopy(id){const s=simGet(id);if(!s)return;navigator.clipboard.writeText(fxSimPrompt(s)).then(()=>toast('Prompt copied — paste it into your AI app, then paste its answer back here'),()=>toast('Could not copy'))}
 async function fxSimNote(id){const s=simGet(id),el=document.getElementById('sn-'+id);if(!s||!el)return;if(!(await ask('Save this note on the matchup?')))return;s.note=el.value.trim();V.simOpen=id;save();render();toast('Commentary saved')}
-// One place that talks to the AI providers. Times out (default 3 min) and can be cancelled; gives a clear message for every failure.
-/* AI call (Option B). Streams the answer (owner report: generating hit the 3-minute limit): text arrives bit by bit, o.onText(textSoFar) shows progress,
-   and the call is only stopped when NOTHING arrives for o.idle ms (default 2 min) or the whole answer takes longer than o.timeout (default 10 min).
+// One place that talks to the AI providers (Option B). Can be cancelled; gives a clear message for every failure.
+/* AI call. Streams the answer: text arrives bit by bit and o.onText(textSoFar) shows progress. Owner report (Dec 5 2026): requests were cut off after 2 minutes —
+   “thinking” models can stay silent for minutes before the first word. So now:
+   • o.st (optional status object) is filled live: phase (send/wait/think/write/more), when the server last sent anything (ping, thought or text), characters, thought summary,
+     so the busy box can show WHERE it is (fxAiBusy/fxAiTick) instead of just a clock;
+   • it only stops by itself after o.idle (default 6 min) with nothing at all from the server, or o.timeout (default 20 min) in total; st.more() (“Keep waiting”) pushes both back;
+   • st.take=true + abort returns the text that has arrived so far (“Use what arrived”); a timeout error carries it as e.partial;
+   • an answer cut off by the provider's length limit is continued automatically (up to 2 times);
+   • Gemini 2.5+/3 models send short thought summaries while they think (shown as “The AI is planning: …”); refused → sent again without.
    If streaming isn't possible it falls back to a normal request. */
 async function fxCallAI(p,o){o=o||{};const key=AIKEY.trim(),model=G.model.trim();if(!key||!model)throw new Error('Enter your API key on the Deck Generator tab first (Option B).');
-  const ctl=new AbortController(),idle=o.idle||120000;let why='',to=setTimeout(()=>{why='total';ctl.abort()},o.timeout||600000),it=null;const poke=()=>{clearTimeout(it);it=setTimeout(()=>{why='idle';ctl.abort()},idle)};
-  if(o.signal)o.signal.addEventListener('abort',()=>ctl.abort());let r,j,txt='';const stream=o.stream!==false;
-  const req=()=>{const mt=o.maxTokens||1500;
-    if(G.prov==='anthropic')return ['https://api.anthropic.com/v1/messages',{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},{model,max_tokens:mt,stream,messages:[{role:'user',content:p}]}];
-    if(G.prov==='openai')return ['https://api.openai.com/v1/chat/completions',{'content-type':'application/json',Authorization:'Bearer '+key},Object.assign({model,messages:[{role:'user',content:p}]},stream?{stream:true}:{})];
-    return [`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${stream?'streamGenerateContent?alt=sse':'generateContent'}`,{'content-type':'application/json','x-goog-api-key':key},{contents:[{parts:[{text:p}]}]}]};
-  const gem=x=>(x.candidates?.[0]?.content?.parts||[]).filter(y=>!y.thought).map(y=>y.text||'').join('');let fin='';
-  try{poke();const [u,h,body]=req();r=await fetch(u,{signal:ctl.signal,method:'POST',headers:h,body:JSON.stringify(body)});poke();
-    if(!r.ok){try{j=await r.json()}catch(e){j=null}}
-    else if(stream&&r.body&&r.body.getReader){const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+  const st=o.st||{},PN=FXPN[G.prov]||'the provider';Object.assign(st,{t0:Date.now(),last:Date.now(),textAt:0,phase:'send',chars:0,think:0,thought:'',prov:PN,model,part:0,txt:''});
+  const ctl=new AbortController();let idle=o.idle||360000,why='',it=null,to=null,end=Date.now()+(o.timeout||1200000);
+  const arm=()=>{clearTimeout(it);clearTimeout(to);it=setTimeout(()=>{why='idle';ctl.abort()},idle);to=setTimeout(()=>{why='total';ctl.abort()},Math.max(1000,end-Date.now()))};
+  const poke=()=>{st.last=Date.now();arm()};st.more=()=>{end=Math.max(end,Date.now()+600000);poke()};st.idle=idle;
+  if(o.signal){if(o.signal.aborted){const e=new Error('Cancelled');e.name='AbortError';throw e}o.signal.addEventListener('abort',()=>ctl.abort())}const stream=o.stream!==false;let think=/gemini-(2\.5|[3-9])/i.test(model),done='',fin='';
+  const req=q=>{const mt=o.maxTokens||1500;
+    if(G.prov==='anthropic')return ['https://api.anthropic.com/v1/messages',{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},{model,max_tokens:mt,stream,messages:[{role:'user',content:q}]}];
+    if(G.prov==='openai')return ['https://api.openai.com/v1/chat/completions',{'content-type':'application/json',Authorization:'Bearer '+key},Object.assign({model,messages:[{role:'user',content:q}]},stream?{stream:true}:{})];
+    return [`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${stream?'streamGenerateContent?alt=sse':'generateContent'}`,{'content-type':'application/json','x-goog-api-key':key},Object.assign({contents:[{parts:[{text:q}]}]},think&&stream?{generationConfig:{thinkingConfig:{includeThoughts:true}}}:{})]};
+  const gem=x=>(x.candidates?.[0]?.content?.parts||[]).filter(y=>!y.thought).map(y=>y.text||'').join('');
+  const gemT=x=>(x.candidates?.[0]?.content?.parts||[]).filter(y=>y.thought).map(y=>y.text||'').join('');
+  /* one request; returns {txt,fin} or throws */
+  const once=async q=>{let r,j,txt='';fin='';st.phase='send';poke();const [u,h,body]=req(q);r=await fetch(u,{signal:ctl.signal,method:'POST',headers:h,body:JSON.stringify(body)});poke();st.phase=st.part?'more':'wait';
+    if(!r.ok){try{j=await r.json()}catch(e){j=null}const m=j&&j.error&&(j.error.message||j.error.type)||('error '+r.status);
+      if(think&&r.status===400&&/thought|thinking/i.test(m)){think=false;return once(q)}
+      throw new Error(`${FXPN[G.prov]||'The provider'} said: ${m}${r.status===404||/model/i.test(m)?' — tap “My models” to pick a model your key can use.':r.status===401||r.status===403?' — check the API key.':r.status===429?' — you’ve hit a usage or rate limit; wait a minute or check your plan.':r.status>=500?' — their servers are having trouble; try again in a minute.':''}`)}
+    if(stream&&r.body&&r.body.getReader){const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
       const line=l=>{l=l.trim();if(!l.startsWith('data:'))return;const d=l.slice(5).trim();if(!d||d==='[DONE]')return;let x;try{x=JSON.parse(d)}catch(e){return}
         if(x.error||x.type==='error')throw new Error(`${FXPN[G.prov]||'The provider'} said: ${(x.error&&(x.error.message||x.error.type))||'error'}`);
-        let add='';if(G.prov==='anthropic'){if(x.type==='content_block_delta'&&x.delta&&x.delta.type==='text_delta')add=x.delta.text||'';if(x.type==='message_delta'&&x.delta&&x.delta.stop_reason)fin=x.delta.stop_reason}
-        else if(G.prov==='openai'){add=x.choices?.[0]?.delta?.content||'';fin=x.choices?.[0]?.finish_reason||fin}
-        else{add=gem(x);fin=x.candidates?.[0]?.finishReason||fin;if(x.promptFeedback?.blockReason)throw new Error('Gemini blocked the request ('+x.promptFeedback.blockReason+').')}
-        if(add){txt+=add;o.onText&&o.onText(txt)}};
-      for(;;){const {done,value}=await rd.read();if(done)break;poke();buf+=dec.decode(value,{stream:true});const ls=buf.split('\n');buf=ls.pop();ls.forEach(line)}
+        let add='',th='';if(G.prov==='anthropic'){if(x.type==='content_block_delta'&&x.delta&&x.delta.type==='text_delta')add=x.delta.text||'';if(x.type==='content_block_delta'&&x.delta&&x.delta.type==='thinking_delta')th=x.delta.thinking||'';if(x.type==='message_delta'&&x.delta&&x.delta.stop_reason)fin=x.delta.stop_reason}
+        else if(G.prov==='openai'){add=x.choices?.[0]?.delta?.content||'';th=x.choices?.[0]?.delta?.reasoning_content||'';fin=x.choices?.[0]?.finish_reason||fin}
+        else{add=gem(x);th=gemT(x);fin=x.candidates?.[0]?.finishReason||fin;if(x.promptFeedback?.blockReason)throw new Error('Gemini blocked the request ('+x.promptFeedback.blockReason+').')}
+        if(th){st.think+=th.length;const hd=th.match(/\*\*([^*\n]{3,80})\*\*/);if(hd)st.thought=hd[1].trim();else if(!st.thought)st.thought=th.trim().split('\n')[0].slice(0,80);if(st.phase==='wait')st.phase='think'}
+        if(add){txt+=add;st.txt=done+txt;st.chars=st.txt.length;st.textAt=Date.now();st.phase=st.part?'more':'write';o.onText&&o.onText(done+txt)}};
+      for(;;){const {done:dn,value}=await rd.read();if(dn)break;poke();buf+=dec.decode(value,{stream:true});const ls=buf.split('\n');buf=ls.pop();ls.forEach(line)}
       if(buf)line(buf)}
-    else{j=await r.json();if(G.prov==='anthropic')txt=(j.content||[]).map(b=>b.text||'').join('');else if(G.prov==='openai')txt=j.choices?.[0]?.message?.content||'';
-      else{txt=gem(j);if(!txt&&j.promptFeedback?.blockReason)throw new Error('Gemini blocked the request ('+j.promptFeedback.blockReason+').')}}}
-  catch(e){clearTimeout(to);clearTimeout(it);if(e.name==='AbortError'){if(why&&!(o.signal&&o.signal.aborted)){const t=new Error(why==='idle'?`The AI stopped sending anything for ${Math.round(idle/60000)} minutes, so I stopped waiting. Try again, or pick a faster model (names with “flash”, “mini”, “haiku” or “sonnet” are usually quicker).`:'The AI was still writing after 10 minutes, so I stopped waiting. Try again, or pick a faster model.');t.name='Timeout';throw t}throw e}
-    if(e instanceof TypeError)throw new Error('Couldn’t reach '+(FXPN[G.prov]||'the provider')+' — check your internet connection.');throw e}
+    else{j=await r.json();if(G.prov==='anthropic'){txt=(j.content||[]).map(b=>b.text||'').join('');fin=j.stop_reason||''}else if(G.prov==='openai'){txt=j.choices?.[0]?.message?.content||'';fin=j.choices?.[0]?.finish_reason||''}
+      else{txt=gem(j);fin=j.candidates?.[0]?.finishReason||'';if(!txt&&j.promptFeedback?.blockReason)throw new Error('Gemini blocked the request ('+j.promptFeedback.blockReason+').')}
+      st.txt=done+txt;st.chars=st.txt.length;if(txt)o.onText&&o.onText(done+txt)}
+    return txt};
+  const cut=f=>/^(max_tokens|length|MAX_TOKENS)$/.test(f||'');
+  try{let q=p;for(;;){const t=await once(q);done+=t;if(!cut(fin)||!t||st.part>=2)break;
+      /* cut off by the length limit: ask it to carry on from where it stopped and stitch the pieces together */
+      st.part++;q=`${p}\n\nYOUR ANSWER SO FAR (it was cut off because it got too long):\n${done}\n\nCONTINUE EXACTLY WHERE IT STOPPED. Do not repeat anything above and do not add an introduction — your first characters must follow straight on from the last characters above.`}}
+  catch(e){clearTimeout(to);clearTimeout(it);const have=st.txt||done;
+    if(e.name==='AbortError'){if(st.take&&have)return have;
+      if(why&&!(o.signal&&o.signal.aborted)){const t=new Error(why==='idle'?`${PN} sent nothing at all for ${Math.round(idle/60000)} minutes, so I stopped waiting.${have?'':' Try again, or pick a faster model (names with “flash”, “mini”, “haiku” or “sonnet” are usually quicker).'}`:`The AI was still busy after ${fxElapsed(st.t0)}, so I stopped waiting.${have?'':' Try again, or pick a faster model.'}`);t.name='Timeout';t.partial=have;throw t}throw e}
+    if(e instanceof TypeError){const t=new Error(have?`The connection to ${PN} broke off in the middle of the answer.`:'Couldn’t reach '+PN+' — check your internet connection.');t.partial=have;throw t}e.partial=e.partial||have;throw e}
   clearTimeout(to);clearTimeout(it);
-  if(!r.ok){const m=j&&j.error&&(j.error.message||j.error.type)||('error '+r.status);throw new Error(`${FXPN[G.prov]||'The provider'} said: ${m}${r.status===404||/model/i.test(m)?' — tap “My models” to pick a model your key can use.':r.status===401||r.status===403?' — check the API key.':r.status===429?' — you’ve hit a usage or rate limit; wait a minute or check your plan.':''}`)}
-  if(!txt)throw new Error('The AI sent back an empty reply'+(fin?` (${fin})`:j&&j.candidates?.[0]?.finishReason?` (${j.candidates[0].finishReason})`:j&&j.stop_reason?` (${j.stop_reason})`:'')+'. Try again or pick another model.');return txt}
+  if(!done)throw new Error('The AI sent back an empty reply'+(fin?` (${fin})`:'')+'. Try again or pick another model.');return done}
 /* progress text while the AI writes: how many card lines have arrived */
 const fxAiProg=t=>{const n=(String(t).split(/^\s*---+\s*$/m)[0].match(/^\s*[-•*]?\s*(?:(?:SIDE\s+)?(?:IN|OUT)\s+)?\d+\s*x?\s+\S/gim)||[]).length;return n?`The AI is writing… ${n} card line${n>1?'s':''} so far`:'The AI is thinking…'};
+/* Busy box shared by the Deck Generator ('g' → G) and Optimize ('o' → OPT) (owner request: show where the AI is stuck and offer ways on).
+   Steps from the live status (S.st, filled by fxCallAI), a warning after 90 s of silence with “Keep waiting”, “Stop and use the N card lines so far”, “Start again”, Cancel. */
+const fxAiS=k=>k==='g'?G:OPT;
+function fxAiSteps(S){const st=S.st||{},now=Date.now(),since=t=>{const s=Math.round((now-t)/1000);return s<60?s+' s':Math.floor(s/60)+' min '+(s%60)+' s'};if(!st.t0)return '';
+  const who=`${esc(st.prov)} <span style="opacity:.7">(${esc(st.model)})</span>`,n=(String(st.txt||'').split(/^\s*---+\s*$/m)[0].match(/^\s*[-•*]?\s*(?:(?:SIDE\s+)?(?:IN|OUT)\s+)?\d+\s*x?\s+\S/gim)||[]).length,L=[];
+  L.push(st.phase==='send'?`⏳ Sending the request to ${who}…`:`✓ Request received by ${who}`);
+  if(st.phase==='wait'||st.phase==='think')L.push(`⏳ ${st.phase==='think'?'Planning the deck':'Reading your cards and planning'} — no words yet (${since(st.t0)}). ${st.think?'':'Some models think quietly for a few minutes before they write.'}`);
+  if(st.thought&&(st.phase==='think'||st.phase==='wait'))L.push(`💭 “${esc(st.thought)}”`);
+  if(st.chars)L.push(`${st.phase==='write'||st.phase==='more'?'⏳':'✓'} Writing: ${n} card line${n===1?'':'s'}, ${st.chars.toLocaleString()} characters`);
+  if(st.part)L.push(`⏳ The answer was too long for one go — asking for the rest (part ${st.part+1})…`);
+  const q=now-st.last;if(q>=15000&&st.phase!=='send')L.push(`<span style="opacity:.8">Last sign of life from ${esc(st.prov)}: ${since(st.last)} ago</span>`);
+  return L.join('<br>')}
+function fxAiTick(k){const S=fxAiS(k),st=S.st||{},b=$('#'+k+'busy');if(!b)return;b.textContent=(S.bmsg||'Waiting for the AI…')+' '+fxElapsed(S.t0);
+  const d=$('#'+k+'busyd');if(d)d.innerHTML=fxAiSteps(S);
+  const quiet=st.last?Date.now()-Math.max(st.last,S.kw||0):0,stall=st.phase!=='send'&&quiet>=90000,w=$('#'+k+'busys'),kb=$('#'+k+'bk'),ub=$('#'+k+'bu');
+  if(w){w.style.display=stall?'':'none';if(stall)w.innerHTML=`⚠ Nothing from the AI for ${fxElapsed(Date.now()-quiet)}. Slow “thinking” models can be quiet for several minutes, so it may still come. It stops by itself after ${Math.round((st.idle||360000)/60000)} minutes of silence — or choose below.`}
+  if(kb)kb.style.display=stall?'':'none';
+  const n=(String(st.txt||'').split(/^\s*---+\s*$/m)[0].match(/^\s*[-•*]?\s*(?:(?:SIDE\s+)?(?:IN|OUT)\s+)?\d+\s*x?\s+\S/gim)||[]).length;
+  if(ub){ub.style.display=n?'':'none';ub.textContent=`✋ Stop and use the ${n} card line${n===1?'':'s'} so far`}}
+function fxAiBusy(k){const S=fxAiS(k);return `<div class="sec" id="${k}busyw"><b id="${k}busy">${esc(S.bmsg||'Waiting for the AI…')} ${fxElapsed(S.t0)}</b><div id="${k}busyd" class="mut" style="margin:6px 0;line-height:1.5">${fxAiSteps(S)}</div><div id="${k}busys" class="warn" style="display:none"></div>
+  <div class="row" style="margin-top:6px;flex-wrap:wrap"><button id="${k}bk" style="display:none" onclick="fxAiAct('${k}','wait')">⏳ Keep waiting</button><button id="${k}bu" style="display:none" onclick="fxAiAct('${k}','take')"></button><button onclick="fxAiAct('${k}','again')">↻ Start again</button><button onclick="fxAiAct('${k}','cancel')">Cancel</button></div></div>`}
+function fxAiAct(k,a){const S=fxAiS(k),st=S.st||{};
+  if(a==='wait'){S.kw=Date.now();st.more&&st.more();toast('OK — waiting longer');return fxAiTick(k)}
+  if(a==='retry'){S.err='';S.partial='';return k==='g'?aiGenerate(!!S.lastFu):fxOptRun(!!S.lastFu)}
+  if(a==='use'){const t=S.partial;if(!t)return;S.err='';S.partial='';S.reply=t;S.res=null;render();return k==='g'?readReply():fxOptRead()}
+  if(!S.ctl)return;if(a==='take')st.take=true;else if(a==='again')S.restart=true;else S.cancelled=true;S.ctl.abort()}
+/* error box with follow-up options: Try again, and “Use the N card lines that arrived” when the answer broke off part-way */
+function fxAiErr(k){const S=fxAiS(k);if(!S.err)return '';const n=(String(S.partial||'').split(/^\s*---+\s*$/m)[0].match(/^\s*[-•*]?\s*(?:(?:SIDE\s+)?(?:IN|OUT)\s+)?\d+\s*x?\s+\S/gim)||[]).length;
+  return `<div class="warn">${esc(S.err)}${S.err==='Cancelled.'?'':`<div class="row" style="margin-top:8px;flex-wrap:wrap"><button onclick="fxAiAct('${k}','retry')">↻ Try again</button>${n?`<button onclick="fxAiAct('${k}','use')">Use the ${n} card line${n===1?'':'s'} that arrived</button>`:''}</div>${n?'<div class="mut" style="margin-top:6px">The answer is incomplete — after using it you can ask the AI to find the missing cards.</div>':''}`}</div>`}
 async function fxSimAsk(id){const s=simGet(id);if(!s)return;if(!(await ask(s.note?'Ask the AI to explain this matchup?\n\nIts answer replaces the current note.':'Ask the AI to explain this matchup?\n\nIts answer is saved as the note.')))return;toast('Asking the AI…');try{s.note=(await fxCallAI(fxSimPrompt(s))).trim();V.simOpen=id;save();render();toast('Commentary added')}catch(e){toast(String(e&&e.message||e).slice(0,140))}}
 
 /* ---------- card prices (Scryfall, USD) and collection sorting ---------- */
@@ -1612,7 +1662,7 @@ function fxOptView(m,i){const d=D.decks[i],F=dfmt(d.format),L=d.cards,tot=fxMain
   ${F&&F.n?`<p class="mut" style="margin:6px 0">After the changes the deck always has exactly ${F.n} cards: if the AI’s changes add up wrong, the app asks it to fix them (Option B) and then evens out with your basic lands.</p>`:''}
   <details class="aopt" ${fxAiOpen('a')} ontoggle="fxAiTog('a',this.open)"><summary><h3>Option A — use your own AI chat (no key needed)</h3></summary><ol class="st"><li>Set the options above.</li><li>Tap <b>Copy prompt</b>.</li><li>Paste it into a new chat in your AI app (Gemini, ChatGPT, Claude, etc.) and send.</li><li>Copy its whole answer, paste it into the <b>AI reply</b> box below and tap <b>Read reply</b>.</li></ol><button class="pri" onclick="fxOptCopy()">📋 Copy prompt</button></details>
   <details class="aopt" ${fxAiOpen('b')} ontoggle="fxAiTog('b',this.open)"><summary><h3>Option B — optimize here (needs an API key)</h3></summary><p class="mut">Uses the same provider, model and key as the Deck Generator.</p>
-  ${aiKeyUI()}<br>${OPT.busy?`<div class="sec"><b id="obusy">Waiting for the AI… ${fxElapsed(OPT.t0)}</b><p class="mut" style="margin:4px 0 8px">This usually takes 20 seconds to 2 minutes. You can see it writing below; it only gives up if the AI goes silent for 2 minutes.</p><button onclick="aiCancel2()">Cancel</button></div>`:'<button class="pri" onclick="fxOptRun()">✨ Optimize deck</button>'}${OPT.err?`<div class="warn">${esc(OPT.err)}</div>`:''}</details>
+  ${aiKeyUI()}<br>${OPT.busy&&!OPT.fuBusy?fxAiBusy('o'):`<button class="pri" onclick="fxOptRun()" ${OPT.busy?'disabled':''}>✨ Optimize deck</button>`}${OPT.busy||OPT.fuErr?'':fxAiErr('o')}</details>
   <h3>AI reply</h3><textarea id="oreply" rows="6" oninput="OPT.reply=this.value" placeholder="Paste the AI's answer here (Option B fills this in for you)">${esc(OPT.reply)}</textarea><br><br><button onclick="fxOptRead()">Read reply</button><div id="oprev"></div>`;
   if(OPT.res)fxOptPrev()}
 function fxOptPrompt(){const i=OPT.deck,d=D.decks[i],F=dfmt(d.format),al=optAllowed(),cc=optCols(d,F),cmdC=F.cmd&&d.commander&&findCard(d.commander),inDeck={},tot=fxMainN(d.cards);
@@ -1656,15 +1706,15 @@ function aiCancel2(){if(OPT.ctl){OPT.cancelled=true;OPT.ctl.abort()}}
 async function fxOptRun(fu){fu=fu===true&&!!OPT.res;const F=dfmt(D.decks[OPT.deck].format);if(!F)return toast('Give this deck a deck type first (✎ Edit details)');
   const key=AIKEY.trim(),model=G.model.trim();if(!key||!model)return toast('Enter a model and your API key first');if((F.leg||OPT.legal)&&!(await ensureLegal()))return;
   let fmsg='',prev='';if(fu){OPT.fu=$('#ofu')?.value??OPT.fu;fmsg=fxOptFuMsg();prev=OPT.reply}
-  OPT.busy=true;OPT.fuBusy=fu;OPT.err='';OPT.t0=Date.now();OPT.ctl=new AbortController();OPT.bmsg='Waiting for the AI…';OPT.fixed=0;{const y=scrollY;render();if(fu)scrollTo(0,y)}const tick=setInterval(()=>{const b=$('#obusy');if(b)b.textContent=OPT.bmsg+' '+fxElapsed(OPT.t0)},1000);let txt='';
-  try{const p=fu?fxOptConv(fmsg):fxOptPrompt();if(!fu){OPT.p0=p;OPT.hist=[];OPT.no={};OPT.rej={};OPT.qty={};OPT.aiNote=''}txt=await fxCallAI(p,{signal:OPT.ctl.signal,maxTokens:6000,onText:t=>{OPT.bmsg=fxAiProg(t);const b=$('#obusy');if(b)b.textContent=OPT.bmsg+' '+fxElapsed(OPT.t0)}});
+  OPT.busy=true;OPT.fuBusy=fu;OPT.fuErr=fu;OPT.lastFu=fu;OPT.err='';OPT.partial='';OPT.st={};OPT.kw=0;OPT.restart=false;OPT.t0=Date.now();OPT.ctl=new AbortController();OPT.bmsg='Waiting for the AI…';OPT.fixed=0;{const y=scrollY;render();if(fu)scrollTo(0,y)}const tick=setInterval(()=>fxAiTick('o'),1000);let txt='';
+  try{const p=fu?fxOptConv(fmsg):fxOptPrompt();if(!fu){OPT.p0=p;OPT.hist=[];OPT.no={};OPT.rej={};OPT.qty={};OPT.aiNote=''}txt=await fxCallAI(p,{signal:OPT.ctl.signal,maxTokens:6000,st:OPT.st,onText:t=>{OPT.bmsg=fxAiProg(t);fxAiTick('o')}});
     if(fu){if(!/^\s*[•*]*\s*(SIDE\s+)?(OUT|IN)\s*:?\s*\d/im.test(txt.split(/^\s*---+\s*$/m)[0])){OPT.aiNote=txt.trim();txt=''}else{(OPT.hist=OPT.hist||[]).push({a:prev,f:fmsg});OPT.aiNote='';OPT.fu=''}}
-    for(let t=1;t<=2&&txt;t++){OPT.reply=txt;{const ta=$('#oreply');if(ta)ta.value=txt}await fxOptRead(true);const r=OPT.res,F2=dfmt(D.decks[OPT.deck].format);if(!r||!F2.n||r.total===F2.n)break;
+    for(let t=1;t<=2&&txt&&!OPT.st.take;t++){OPT.reply=txt;{const ta=$('#oreply');if(ta)ta.value=txt}await fxOptRead(true);const r=OPT.res,F2=dfmt(D.decks[OPT.deck].format);if(!r||!F2.n||r.total===F2.n)break;
       const bad=[...r.outs,...r.ins,...(r.souts||[]),...(r.sins||[])].filter(e=>(e.n||0)<e.want).map(e=>`${e.want} ${e.name}: ${String(e.st).replace(/^[✗⚠]\s*/,'')}`);
       OPT.bmsg=`The changes left ${r.total} cards, not ${F2.n} — asking the AI to fix it (${t} of 2)…`;const b=$('#obusy');if(b)b.textContent=OPT.bmsg;
-      let t2='';try{t2=await fxCallAI(fxFixPrompt(p,txt,`After your changes the deck has ${r.total} cards but it must have EXACTLY ${F2.n}.${bad.length?' These lines could not be used as written:\n'+bad.join('\n'):''}\nAdjust the OUT/IN lines so the deck ends with exactly ${F2.n} cards.`),{signal:OPT.ctl.signal,maxTokens:6000,onText:t=>{OPT.bmsg=fxAiProg(t);const b=$('#obusy');if(b)b.textContent=OPT.bmsg+' '+fxElapsed(OPT.t0)}});if(t2){txt=t2;OPT.fixed=t}}catch(e){if(e.name==='AbortError')throw e;break}}}
-  catch(e){OPT.err=e&&e.name==='AbortError'?(OPT.cancelled?'Cancelled.':'The AI took longer than 3 minutes, so I stopped waiting. Try again, or pick a faster model.'):String(e&&e.message||e)}
-  clearInterval(tick);OPT.busy=false;OPT.fuBusy=false;OPT.cancelled=false;OPT.ctl=null;if(txt&&!OPT.err){OPT.reply=txt;OPT.res=null}{const y=scrollY;render();if(fu)scrollTo(0,y)}if(txt&&!OPT.err)await fxOptRead();else if(fu&&OPT.res)fxOptPrev()}
+      let t2='';try{t2=await fxCallAI(fxFixPrompt(p,txt,`After your changes the deck has ${r.total} cards but it must have EXACTLY ${F2.n}.${bad.length?' These lines could not be used as written:\n'+bad.join('\n'):''}\nAdjust the OUT/IN lines so the deck ends with exactly ${F2.n} cards.`),{signal:OPT.ctl.signal,maxTokens:6000,st:OPT.st,onText:t=>{OPT.bmsg=fxAiProg(t);fxAiTick('o')}});if(t2){txt=t2;OPT.fixed=t}}catch(e){if(e.name==='AbortError')throw e;break}}}
+  catch(e){OPT.err=e&&e.name==='AbortError'?(OPT.cancelled||OPT.restart?'Cancelled.':'Stopped.'):String(e&&e.message||e);OPT.partial=e&&e.partial||''}
+  clearInterval(tick);OPT.busy=false;OPT.fuBusy=false;OPT.cancelled=false;OPT.ctl=null;if(OPT.restart){OPT.restart=false;OPT.err='';return fxOptRun(fu)}if(txt&&!OPT.err){OPT.reply=txt;OPT.res=null}{const y=scrollY;render();if(fu)scrollTo(0,y)}if(txt&&!OPT.err)await fxOptRead();else if(fu&&OPT.res)fxOptPrev()}
 /* cards you don't own (owner report: Optimize never offered any): looked up on Scryfall (saved lookups / offline database first) so their rules can be checked; they go into the deck as 🛒 missing cards to buy */
 const FXBUYG='🛒 To buy (you don’t own it yet)';
 async function fxOptLookup(list){OPT.ext=OPT.ext||{};return fxBuyLookup(list,OPT.ext,'#oprev')}
@@ -1750,8 +1800,8 @@ function aiFuUI(){const r=G.res,t=fmtSize(G.fmt),tot=sum(r.ents,e=>e.add||0),gap
   return `<div class="sec" style="margin-top:14px"><h4 style="margin:0 0 4px">💬 Follow up with the AI${(G.hist||[]).length?` <span class="mut" style="font-weight:400">· round ${G.hist.length+1}</span>`:''}</h4>
   ${G.aiNote?`<div class="sec" style="white-space:pre-wrap;margin:6px 0"><b>The AI answered:</b>\n${esc(G.aiNote)}</div>`:''}
   <p class="mut" style="margin:0 0 6px">Use −/+ on 🛒 cards to change how many copies you want (0 leaves it out). Add a note if you like — e.g. “more removal”, “cheaper cards”, “why this commander?”. The AI keeps the rest of the deck and works with your changes.</p>
-  ${G.err&&!G.busy&&G.fuErr?`<div class="warn">${esc(G.err)}</div>`:''}<textarea id="gfu" rows="3" oninput="G.fu=this.value" placeholder="Optional note for the AI">${esc(G.fu||'')}</textarea>
-  ${busy?`<div class="sec"><b id="gbusy">${esc(G.bmsg||'Waiting for the AI…')} ${fxElapsed(G.t0)}</b><br><button onclick="aiCancel()" style="margin-top:6px">Cancel</button></div>`:`<div class="row" style="margin-top:6px"><button class="pri" onclick="aiGenerate(true)" ${G.busy?'disabled':''}>✨ Ask the AI again</button><button onclick="aiFuCopy()">📋 Copy follow-up</button></div>
+  ${G.err&&!G.busy&&G.fuErr?fxAiErr('g'):''}<textarea id="gfu" rows="3" oninput="G.fu=this.value" placeholder="Optional note for the AI">${esc(G.fu||'')}</textarea>
+  ${busy?fxAiBusy('g'):`<div class="row" style="margin-top:6px"><button class="pri" onclick="aiGenerate(true)" ${G.busy?'disabled':''}>✨ Ask the AI again</button><button onclick="aiFuCopy()">📋 Copy follow-up</button></div>
   <p class="mut" style="font-size:12px;margin:4px 0 0">“Ask the AI again” uses your API key (Option B). With your own AI chat (Option A): tap “Copy follow-up”, paste it into the SAME chat, then paste its new answer into the AI reply box above (replace the old one) and tap Read reply.</p>`}</div>
   ${gap>0&&!G.busy?`<button class="pri big" style="margin-top:12px" onclick="aiGenerate(true)">🔍 Find ${gap===1?'1 more card that fits':gap+' more cards that fit'}</button><p class="mut" style="font-size:12px;margin:4px 0 0">Asks the AI for other cards that fit this deck${r.adj?' to make up for the copies you lowered':''} — lands only where the mana base check says the deck needs them (uses your API key; with Option A use “Copy follow-up” above).</p>`:''}`}
 function aiFuMsg(){const r=G.res,F=dfmt(G.fmt),n=F&&F.n,note=String(G.fu||'').trim();if(!r)return '';
@@ -1771,8 +1821,8 @@ function fxOptFuUI(){const busy=OPT.busy&&OPT.fuBusy,rounds=(OPT.hist||[]).lengt
   return `<div class="sec" style="margin-top:14px"><h4 style="margin:0 0 4px">💬 Follow up with the AI${rounds?` <span class="mut" style="font-weight:400">· round ${rounds+1}</span>`:''}</h4>
   ${OPT.aiNote?`<div class="sec" style="white-space:pre-wrap;margin:6px 0"><b>The AI answered:</b>\n${esc(OPT.aiNote)}</div>`:''}
   <p class="mut" style="margin:0 0 6px">The AI keeps the changes you left on ✓, drops the ones you refused (✗) and never suggests them again, and fills the gaps in the same direction. Add a note if you like — e.g. “more card draw”, “keep it under $20”, “why Fierce Empath?”.</p>
-  ${OPT.err&&!OPT.busy?`<div class="warn">${esc(OPT.err)}</div>`:''}<textarea id="ofu" rows="3" oninput="OPT.fu=this.value" placeholder="Optional note for the AI">${esc(OPT.fu||'')}</textarea>
-  ${busy?`<div class="sec"><b id="obusy">${esc(OPT.bmsg||'Waiting for the AI…')} ${fxElapsed(OPT.t0)}</b><br><button onclick="aiCancel2()" style="margin-top:6px">Cancel</button></div>`:`<div class="row" style="margin-top:6px"><button class="pri" onclick="fxOptRun(true)" ${OPT.busy?'disabled':''}>✨ Ask the AI again</button><button onclick="fxOptFuCopy()">📋 Copy follow-up</button></div>
+  ${OPT.err&&!OPT.busy&&OPT.fuErr?fxAiErr('o'):''}<textarea id="ofu" rows="3" oninput="OPT.fu=this.value" placeholder="Optional note for the AI">${esc(OPT.fu||'')}</textarea>
+  ${busy?fxAiBusy('o'):`<div class="row" style="margin-top:6px"><button class="pri" onclick="fxOptRun(true)" ${OPT.busy?'disabled':''}>✨ Ask the AI again</button><button onclick="fxOptFuCopy()">📋 Copy follow-up</button></div>
   <p class="mut" style="font-size:12px;margin:4px 0 0">“Ask the AI again” uses your API key (Option B). With your own AI chat (Option A): tap “Copy follow-up”, paste it into the SAME chat, then paste its new answer into the AI reply box above (replace the old one) and tap Read reply.</p>`}</div>`}
 function fxOptFuMsg(){const r=OPT.res,d=D.decks[OPT.deck],F=dfmt(d.format),L=[['outs','OUT'],['ins','IN'],['souts','SIDE OUT'],['sins','SIDE IN']],keep=[],no=[],bad=[];OPT.rej=OPT.rej||{};
   if(r)L.forEach(([k,w])=>(r[k]||[]).forEach(e=>{if(e.fill&&!e.mb)return;const ln=`${w} ${e.want} ${e.name}${e.ext?' *':''}`;if(e.no){no.push(ln);OPT.rej[e.k]=ln}else if(e.n>0)keep.push(`${w} ${e.n} ${e.name}${e.ext||e.buy?' *':''}`);else bad.push(`${ln} — ${String(e.st).replace(/^[✗⚠]\s*/,'')}`)}));
