@@ -819,7 +819,7 @@ let G={fmt:'',legal:'',theme:'',cmd:'',colors:[],rand:false,rc:null,own:true,noD
 const GKEEP=['fmt','legal','theme','cmd','colors','rand','own','noDecks','from','side'];try{const g=JSON.parse(localStorage.getItem('mtg_gen_v1')||'null');if(g)GKEEP.forEach(k=>{if(g[k]!==undefined)G[k]=g[k]})}catch(e){}if(G.noDecks){G.from={};G.noDecks=false}
 const fxGenKeep=()=>{try{const o={};GKEEP.forEach(k=>o[k]=G[k]);localStorage.setItem('mtg_gen_v1',JSON.stringify(o))}catch(e){}};let AIKEY=fxKeyGet('anthropic');fxModelLoad();
 const MODELS={anthropic:'claude-sonnet-5-5',openai:'gpt-4o',gemini:'gemini-3.6-flash'};
-const CLR=['W','U','B','R','G'],CLRN={W:'White',U:'Blue',B:'Black',R:'Red',G:'Green'},N2L={White:'W',Blue:'U',Black:'B',Red:'R',Green:'G'};
+const CLR=['W','U','B','R','G'],CLRN={W:'White',U:'Blue',B:'Black',R:'Red',G:'Green',C:'Colorless'},N2L={White:'W',Blue:'U',Black:'B',Red:'R',Green:'G'};
 const aiAllowed=()=>G.noDecks?[]:D.decks.filter(d=>G.from[d.name]).map(d=>d.name);
 const aiColors=()=>G.rand?(G.rc||[]):G.colors;
 function aiColor(k){G.rand=false;G.rc=null;G.colors=G.colors.includes(k)?G.colors.filter(x=>x!==k):[...G.colors,k];render()}
@@ -837,7 +837,7 @@ function vAI(m){
   ${F&&F.leg?`<p class="mut">Only cards that are legal in ${esc(F.k)} are used. ${(()=>{const u=D.cards.filter(c=>isReal(c)&&!c.leg).length;return u?`${u} card${u>1?'s':''} still need legality data — it loads before building.`:''})()}</p>`:''}
   ${F&&!F.leg?`<label>Card legality</label><select onchange="G.legal=this.value;render();if(G.legal)ensureLegal().then(()=>render())"><option value="">Any card — casual, no restrictions</option><optgroup label="Only cards that can be played in…">${FMTS.map(([k,n])=>`<option value="${k}" ${G.legal===k?'selected':''}>${n} (no banned or unplayable cards)</option>`).join('')}</optgroup></select>`:''}
   ${F&&!F.leg&&G.legal?`<p class="mut">${(()=>{const u=D.cards.filter(c=>isReal(c)&&!c.leg).length;return u?`${u} card${u>1?'s':''} don’t have legality data yet — the app will load it before building so none are left out.`:'Legality data is loaded for every card.'})()} Cards restricted to one copy are included once.</p>`:''}
-  <label>Colors <span class="mut">(none selected = any colors)</span></label><div class="chips">${CLR.map(k=>`<button class="pipb ${G.colors.includes(k)?'on':''}" title="${CLRN[k]}" onclick="aiColor('${k}')">${symImg(k)}</button>`).join('')}<button class="${G.rand?'on':''}" onclick="aiRand()">🎲 Random</button></div>
+  <label>Colors <span class="mut">(none selected = any colors)</span></label><div class="chips">${[...CLR,'C'].map(k=>`<button class="pipb ${G.colors.includes(k)?'on':''}" title="${CLRN[k]}" onclick="aiColor('${k}')">${symImg(k)}</button>`).join('')}<button class="${G.rand?'on':''}" onclick="aiRand()">🎲 Random</button></div>${fxColHint(G.colors)}
   ${G.rand?`<p class="mut">The app picks 1–3 colors at random each time you build${G.rc?' — this time: '+G.rc.map(symImg).join(''):''}.</p>`:''}
   <label>Where may cards come from?</label>
   ${fxFromUI('G',-1)}
@@ -857,12 +857,12 @@ function aiKeyUI(){return `<div class="f"><label>Provider</label><select onchang
   <label>Model</label><div class="brow"><input value="${esc(G.model)}" list="gml" oninput="G.model=this.value;fxModelSave()" style="flex:2"><button onclick="fxLoadModels()" style="flex:1" ${G.mload?'disabled':''}>${G.mload?'Loading…':'↻ My models'}</button></div><datalist id="gml">${(G.models||[]).map(m=>`<option value="${esc(m)}">`).join('')}</datalist>${G.mmsg?`<p class="mut" style="font-size:12px;margin:4px 0 0">${esc(G.mmsg)}</p>`:'<p class="mut" style="font-size:12px;margin:4px 0 0">Tap “My models” to load the models your key can use and pick one.</p>'}<label>API key</label><input type="password" autocomplete="off" value="${esc(AIKEY)}" oninput="AIKEY=this.value;fxKeySave()"><label style="margin:6px 0 0;font-weight:400"><input type="checkbox" ${fxKeyRem()?'checked':''} onchange="fxKeyRemSet(this.checked)">Remember my API key on this device</label>${fxKeyAny()?`<p class="mut" style="font-size:12px;margin:4px 0 0">Saved on this device: ${esc(fxKeyList())}. <button style="padding:2px 8px" onclick="fxKeyForget()">Forget saved keys</button></p>`:''}</div>`}
 function buildPrompt(){
   const F=dfmt(G.fmt),n=F.n,al=aiAllowed(),rel=fxGoalRel(G.theme);if(G.rand)G.rc=randColors();const cols=aiColors(),cmdC=F.cmd&&G.cmd&&findCard(G.cmd),cid=cmdC?fxIdCols(cmdC):null;
-  const rows=D.cards.filter(c=>isReal(c)&&okLegal(c)&&!(F.leg&&c.custom)&&(F.cmd||!fxCmdOnly(c))&&(!cols.length||okColor(c,cols))&&(!cid||norm(c.name)===norm(cmdC.name)||okColor(c,cid))).map(c=>({c,a:Math.min(aiAvail(c,al),copyCap(c,F))})).filter(x=>x.a>0).map(({c,a})=>`${c.name} | ${c.type} | ${c.colors} | MV ${c.cmc} | available ${a}${fxPromptTxt(c,rel(c))}`);
+  const rows=D.cards.filter(c=>isReal(c)&&okLegal(c)&&!(F.leg&&c.custom)&&(F.cmd||!fxCmdOnly(c))&&(!cols.length||okColor(c,cols))&&(!cid||norm(c.name)===norm(cmdC.name)||okColor(c,cid))).map(c=>({c,a:Math.min(aiAvail(c,al),copyCap(c,F))})).filter(x=>x.a>0).map(({c,a})=>`${c.name} | ${c.type} | ${fxColTxt(c)} | MV ${c.cmc} | available ${a}${fxPromptTxt(c,rel(c))}`);
   return `You are an expert Magic: The Gathering deck builder. Build a ${F.k} deck that follows the official ${F.k} deck-building rules exactly.
 Deck rules: ${fmtRuleText(F)}${F.prompt?' '+F.prompt:''}
 Theme / strategy: ${G.theme||'your choice — make it fun and coherent'}
 Format legality: ${G.legal?'only cards legal in '+(FMTS.find(x=>x[0]===G.legal)||[])[1]+' (the list below is already filtered; a card marked restricted may appear only once)':'none — any card is fine'}
-Colors: ${cols.length?cols.map(x=>CLRN[x]).join(', ')+' only (colorless cards and lands are fine)':'your choice'}
+Colors: ${fxColRule(cols,cid)}
 ${F.cmd?(G.cmd?F.cmdLabel+': '+G.cmd:'Choose the '+F.cmdLabel.toLowerCase()+' from my collection ('+F.cmdRule+').'):''}
 ${G.own?'Use ONLY cards from my collection list below, spelled exactly as listed, and never more copies than "available".':FXOWNTXT(G.legal?(FMTS.find(x=>x[0]===G.legal)||[])[1]:'','deck')}
 The list below already excludes cards I can't use for this deck.
@@ -905,6 +905,7 @@ async function readReply(noFill){
     e.buy=0;if(e.no){e.add=0;e.st='✗ you set it to 0 copies';return}if(!e.c||!isReal(e.c)){e.add=0;e.st=G.own?'✗ not in collection (skipped — “Only use cards I own” is on)':fxNoCardSt(e.lk);return}
     if(!okLegal(e.c)){e.add=0;e.st=`✗ not legal in ${(FMTS.find(x=>x[0]===G.legal)||[])[1]} (skipped)`;return}
     if(!F.cmd&&fxCmdOnly(e.c)){e.add=0;e.st='✗ only works with a commander — this deck has none (skipped)';return}
+    {const gc=aiColors();if(gc.length&&!(cmdC&&norm(e.c.name)===norm(cmdC.name))&&!okColor(e.c,gc)){e.add=0;e.st=`✗ outside the colors you picked (${fxColW(gc).length?fxColW(gc).map(x=>CLRN[x]).join(', '):'colorless only'}) (skipped)`;return}}
     const bad=fxRuleBlock(e.c,e.want+sw,F,cmdC);if(bad){e.add=0;e.st='✗ '+bad+' (skipped)';return}
     const cap=copyCap(e.c,F),capped=e.want+sw>cap;if(capped){const mw=Math.min(e.want,cap);e.swant=Math.min(sw,cap-mw);e.want=mw}
     const pl=e.ext?{got:0,free:0,from:[]}:planCard(e.c,e.want+(e.swant||0),al),gotQ=G.own?pl.got:e.want+(e.swant||0);e.usd=e.ext?e.ext.c.usd:(e.c.price?fxUnit(e.c).Normal:0);
@@ -916,8 +917,8 @@ async function readReply(noFill){
   const res={ents,raw:run,names,adj:ents.some(e=>e.adj)};if(res.adj)noFill=noFill||'adj';
   /* always the right size: top up with your own basic lands in the deck's colors (a too-long list is already cut at the limit) */
   if(!noFill&&F.n&&run<F.n){const used={},W={};ents.forEach(e=>{if(!e.c)return;used[norm(e.c.name)]=(used[norm(e.c.name)]||0)+e.add+(e.sadd||0);if(e.add&&!/Land/.test(e.c.type))fxCI(e.c).forEach(x=>W[x]=(W[x]||0)+e.add)});
-    if(!Object.keys(W).length)(cmdC?fxIdCols(cmdC):aiColors()).forEach(x=>W[x]=1);
-    fxBasicFill(F.n-run,W,used).forEach(([nm,n,off])=>{const c=findCard(nm),k=norm(nm),e=by[k];if(e&&!e.sideOnly){e.add+=n;e.want=Math.max(e.want,e.add);e.st+=` · +${n} added by the app`}else ents.push(by[k]={name:c.name,c,want:n,add:n,sadd:0,swant:0,st:off?`⚠ added by the app — off-color: you don’t have enough basic lands in the deck’s colors`:`➕ added by the app so the deck has exactly ${F.n} cards`,fill:true});run+=n;res.filled=(res.filled||0)+n})}
+    if(!Object.keys(W).length)fxColFill(cmdC?fxIdCols(cmdC):aiColors()).forEach(x=>W[x]=1);
+    fxBasicFill(F.n-run,W,used).forEach(([nm,n,off])=>{const c=findCard(nm),k=norm(nm),e=by[k];if(e&&!e.sideOnly){if(!e.add)e.st=off?`⚠ ${n} added by the app — off-color: you don’t have enough basic lands in the deck’s colors`:`➕ ${n} added by the app so the deck has exactly ${F.n} cards`;else e.st+=` · +${n} added by the app`;e.add+=n;e.want=Math.max(e.want,e.add)}else ents.push(by[k]={name:c.name,c,want:n,add:n,sadd:0,swant:0,st:off?`⚠ added by the app — off-color: you don’t have enough basic lands in the deck’s colors`:`➕ added by the app so the deck has exactly ${F.n} cards`,fill:true});run+=n;res.filled=(res.filled||0)+n})}
   res.run=run;G.res=res;if(!noFill||noFill==='adj'){if(!G.keepName){G.gname=null;G.gnameTyped=false}drawPrev()}
 }
 function drawPrev(){
