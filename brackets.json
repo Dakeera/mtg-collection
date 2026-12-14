@@ -1,0 +1,150 @@
+{
+ "v": 1,
+ "updated": "2026-12-14",
+ "banlist": "2026-12-14",
+ "next": "2027-03-08",
+ "src": "https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026",
+ "brackets": [
+  {
+   "n": 1,
+   "name": "Exhibition",
+   "turns": 9,
+   "gc": 0,
+   "fast": 0,
+   "combo": 0,
+   "xt": 0,
+   "mld": 0,
+   "about": "Theme first: decks built around an idea or a story, with rules the table agrees on. Showing off the theme matters more than winning."
+  },
+  {
+   "n": 2,
+   "name": "Battlecruiser",
+   "turns": 8,
+   "gc": 0,
+   "fast": 0,
+   "combo": 0,
+   "xt": 0,
+   "mld": 0,
+   "about": "Longer games that build up slowly — big spells and big creatures, everyone gets to do their thing. Most preconstructed decks sit around here."
+  },
+  {
+   "n": 3,
+   "name": "Clash",
+   "turns": 7,
+   "gc": 3,
+   "fast": 0,
+   "combo": 0,
+   "xt": 0,
+   "mld": 0,
+   "about": "Upgraded decks with strong synergy and a few powerful cards."
+  },
+  {
+   "n": 4,
+   "name": "High-Power",
+   "turns": 5,
+   "gc": 6,
+   "fast": 3,
+   "combo": 1,
+   "xt": 1,
+   "mld": 0,
+   "about": "Strong, focused decks: two-card combos and extra turns are fine."
+  },
+  {
+   "n": 5,
+   "name": "Unlimited",
+   "turns": 0,
+   "gc": -1,
+   "fast": -1,
+   "combo": 1,
+   "xt": 1,
+   "mld": 1,
+   "about": "No restrictions at all — includes competitive (cEDH) decks, but isn’t only for them."
+  }
+ ],
+ "cats": {
+  "dis": "Disruption",
+  "tut": "Tutors",
+  "res": "Resource advantage",
+  "fast": "Permanent fast mana",
+  "combo": "Combo pieces"
+ },
+ "gc": {
+  "dis": [
+   "Aura Shards",
+   "Braids, Cabal Minion",
+   "Cyclonic Rift",
+   "Drannith Magistrate",
+   "Farewell",
+   "Fierce Guardianship",
+   "Force of Will",
+   "Glacial Chasm",
+   "Grand Arbiter Augustin IV",
+   "Humility",
+   "Narset, Parter of Veils",
+   "Notion Thief",
+   "Opposition Agent",
+   "Orcish Bowmasters",
+   "Teferi's Protection",
+   "Tergrid, God of Fright",
+   "The Tabernacle at Pendrell Vale"
+  ],
+  "tut": [
+   "Crop Rotation",
+   "Demonic Consultation",
+   "Demonic Tutor",
+   "Enlightened Tutor",
+   "Entomb",
+   "Gamble",
+   "Gifts Ungiven",
+   "Imperial Seal",
+   "Intuition",
+   "Mystical Tutor",
+   "Natural Order",
+   "Survival of the Fittest",
+   "Tainted Pact",
+   "Vampiric Tutor",
+   "Worldly Tutor"
+  ],
+  "res": [
+   "Bolas's Citadel",
+   "Field of the Dead",
+   "Griselbrand",
+   "Jeska's Will",
+   "Mana Drain",
+   "Necropotence",
+   "Rhystic Study",
+   "Seedborn Muse",
+   "Smothering Tithe",
+   "Sylvan Primordial",
+   "The One Ring"
+  ],
+  "fast": [
+   "Ancient Tomb",
+   "Chrome Mox",
+   "Gaea's Cradle",
+   "Gemstone Caverns",
+   "Grim Monolith",
+   "Lion's Eye Diamond",
+   "Mana Vault",
+   "Mishra's Workshop",
+   "Mox Amber",
+   "Mox Diamond",
+   "Mox Opal",
+   "Serra's Sanctum"
+  ],
+  "combo": [
+   "Ad Nauseam",
+   "Displacer Kitten",
+   "Thassa's Oracle",
+   "Underworld Breach"
+  ]
+ },
+ "notes": [
+  "Each bracket applies unless the players agree otherwise — talk about it before the game.",
+  "Every Commander deck may play a Sol Ring; it isn’t a Game Changer.",
+  "Extra turns: one extra-turn card is fine everywhere. Brackets 1–3 just shouldn’t plan to take more than one extra turn.",
+  "A two-card combo that only happens with an opponent’s card or by accident doesn’t count — but in brackets 1–3, don’t win with it.",
+  "Tutors are no longer limited on their own; only the tutors on the Game Changers list count."
+ ],
+ "changes": "Dec 14, 2026: brackets renamed (2 Battlecruiser, 3 Clash, 4 High-Power, 5 Unlimited — old 4 and 5 merged); bracket 3 bans fast-mana Game Changers and all two-card combos; bracket 4 allows up to 6 Game Changers (3 fast mana). Griselbrand and Sylvan Primordial unbanned and added as Game Changers, with Entomb, Demonic Consultation, Tainted Pact, Displacer Kitten, Mana Drain, Mox Opal, Mox Amber and Gemstone Caverns. Biorhythm, Coalition Victory, Consecrated Sphinx and Panoptic Mirror are no longer Game Changers."
+}

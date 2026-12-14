@@ -368,40 +368,153 @@ function plTokBox(i){const d=D.decks[i];if(!d)return '';const R=plTokens(i),n=Ob
   return `<details class="g" ${V.plTOpen?'open':''} ontoggle="V.plTOpen=this.open"><summary>🪙 Tokens & extras to pack <span class="mut">(${n})</span></summary>
   ${Object.keys(R.T).length?`<h4 style="margin:8px 0 2px">Tokens</h4>${list(R.T)}`:''}${Object.keys(R.C).length?`<h4 style="margin:8px 0 2px">Counters / dice</h4>${list(R.C)}`:''}${Object.keys(R.M).length?`<h4 style="margin:8px 0 2px">Markers, emblems & other</h4>${list(R.M)}`:''}
   <p class="mut" style="font-size:12px">Found from the rules text of every card in the deck and side deck, so check unusual cards yourself.${(d.tokens||[]).length?' Your own token list is further down the page.':''}</p></details>`}
-
 /* =====================================================================
-   7. COMMANDER POWER BRACKET ESTIMATE  (commander decks → ⚖ Power bracket)
-   Game Changers: Scryfall's is:gamechanger search (refreshed weekly), with the
-   list from WotC's February 9, 2026 update built in as a fallback.
+   7. COMMANDER BRACKETS  (owner request, Dec 14 2026: the app knows the official
+   WotC Commander Brackets — each bracket's limits, the Game Changers by category —
+   and keeps them up to date).
+   Rules: built-in copy PLBR0 (WotC update of Dec 14, 2026) + brackets.json in the
+   repo root (same shape), fetched from GitHub Pages weekly and daily once a planned
+   WotC update date (`next`) has passed; the newer `updated` wins (stored in
+   mtg_br_v1). Game Changers also follow Scryfall's is:gamechanger list (mtg_gc_v1)
+   once it was fetched 2+ days after the rules file's date (new names → category
+   guessed). `banlist` = date of the latest Commander ban-list change: cards whose
+   legality was checked before it are re-checked (fetchLegal).
+   Used by: deck page “⚖ Commander bracket”, Game modes (Commander row), Formats
+   guide (Commander), Deck Generator + Optimize (target bracket, prompt, check box,
+   follow-up). Commander format only (F.leg==='commander').
    ===================================================================== */
-const PLGC0=["Ad Nauseam","Ancient Tomb","Aura Shards","Biorhythm","Bolas's Citadel","Braids, Cabal Minion","Chrome Mox","Coalition Victory","Consecrated Sphinx","Crop Rotation","Cyclonic Rift","Demonic Tutor","Drannith Magistrate","Enlightened Tutor","Farewell","Field of the Dead","Fierce Guardianship","Force of Will","Gaea's Cradle","Gamble","Gifts Ungiven","Glacial Chasm","Grand Arbiter Augustin IV","Grim Monolith","Humility","Imperial Seal","Intuition","Jeska's Will","Lion's Eye Diamond","Mana Vault","Mishra's Workshop","Mox Diamond","Mystical Tutor","Narset, Parter of Veils","Natural Order","Necropotence","Notion Thief","Opposition Agent","Orcish Bowmasters","Panoptic Mirror","Rhystic Study","Seedborn Muse","Serra's Sanctum","Smothering Tithe","Survival of the Fittest","Teferi's Protection","Tergrid, God of Fright","Thassa's Oracle","The One Ring","The Tabernacle at Pendrell Vale","Underworld Breach","Vampiric Tutor","Worldly Tutor"];
-function plGC(){try{const j=JSON.parse(localStorage.getItem('mtg_gc_v1')||'null');if(j&&j.list&&j.list.length>20)return j.list}catch(e){}return PLGC0}
-let PLGCT=0;async function plGCRefresh(){try{const j=JSON.parse(localStorage.getItem('mtg_gc_v1')||'null');if(j&&Date.now()-j.at<7*864e5)return}catch(e){}if(Date.now()-PLGCT<6e5||!navigator.onLine)return;PLGCT=Date.now();
+const PLBR0={v:1,updated:'2026-12-14',banlist:'2026-12-14',next:'2027-03-08',src:'https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026',
+ brackets:[
+  {n:1,name:'Exhibition',turns:9,gc:0,fast:0,combo:0,xt:0,mld:0,about:'Theme first: decks built around an idea or a story, with rules the table agrees on. Showing off the theme matters more than winning.'},
+  {n:2,name:'Battlecruiser',turns:8,gc:0,fast:0,combo:0,xt:0,mld:0,about:'Longer games that build up slowly — big spells and big creatures, everyone gets to do their thing. Most preconstructed decks sit around here.'},
+  {n:3,name:'Clash',turns:7,gc:3,fast:0,combo:0,xt:0,mld:0,about:'Upgraded decks with strong synergy and a few powerful cards.'},
+  {n:4,name:'High-Power',turns:5,gc:6,fast:3,combo:1,xt:1,mld:0,about:'Strong, focused decks: two-card combos and extra turns are fine.'},
+  {n:5,name:'Unlimited',turns:0,gc:-1,fast:-1,combo:1,xt:1,mld:1,about:'No restrictions at all — includes competitive (cEDH) decks, but isn’t only for them.'}],
+ cats:{dis:'Disruption',tut:'Tutors',res:'Resource advantage',fast:'Permanent fast mana',combo:'Combo pieces'},
+ gc:{dis:['Aura Shards','Braids, Cabal Minion','Cyclonic Rift','Drannith Magistrate','Farewell','Fierce Guardianship','Force of Will','Glacial Chasm','Grand Arbiter Augustin IV','Humility','Narset, Parter of Veils','Notion Thief','Opposition Agent','Orcish Bowmasters',"Teferi's Protection",'Tergrid, God of Fright','The Tabernacle at Pendrell Vale'],
+  tut:['Crop Rotation','Demonic Consultation','Demonic Tutor','Enlightened Tutor','Entomb','Gamble','Gifts Ungiven','Imperial Seal','Intuition','Mystical Tutor','Natural Order','Survival of the Fittest','Tainted Pact','Vampiric Tutor','Worldly Tutor'],
+  res:["Bolas's Citadel",'Field of the Dead','Griselbrand',"Jeska's Will",'Mana Drain','Necropotence','Rhystic Study','Seedborn Muse','Smothering Tithe','Sylvan Primordial','The One Ring'],
+  fast:['Ancient Tomb','Chrome Mox',"Gaea's Cradle",'Gemstone Caverns','Grim Monolith',"Lion's Eye Diamond",'Mana Vault',"Mishra's Workshop",'Mox Amber','Mox Diamond','Mox Opal',"Serra's Sanctum"],
+  combo:['Ad Nauseam','Displacer Kitten',"Thassa's Oracle",'Underworld Breach']},
+ notes:['Each bracket applies unless the players agree otherwise — talk about it before the game.','Every Commander deck may play a Sol Ring; it isn’t a Game Changer.','Extra turns: one extra-turn card is fine everywhere. Brackets 1–3 just shouldn’t plan to take more than one extra turn.','A two-card combo that only happens with an opponent’s card or by accident doesn’t count — but in brackets 1–3, don’t win with it.','Tutors are no longer limited on their own; only the tutors on the Game Changers list count.'],
+ changes:'Dec 14, 2026: brackets renamed (2 Battlecruiser, 3 Clash, 4 High-Power, 5 Unlimited — old 4 and 5 merged); bracket 3 bans fast-mana Game Changers and all two-card combos; bracket 4 allows up to 6 Game Changers (3 fast mana). Griselbrand and Sylvan Primordial unbanned and added as Game Changers, with Entomb, Demonic Consultation, Tainted Pact, Displacer Kitten, Mana Drain, Mox Opal, Mox Amber and Gemstone Caverns. Biorhythm, Coalition Victory, Consecrated Sphinx and Panoptic Mirror are no longer Game Changers.'};
+const PLBRURL='https://dakeera.github.io/mtg-collection/brackets.json';
+const plBrOK=d=>!!d&&Array.isArray(d.brackets)&&d.brackets.length>=3&&d.brackets.every(b=>b&&b.n&&b.name)&&!!d.gc&&typeof d.updated==='string'&&/^\d{4}-\d\d-\d\d$/.test(d.updated)&&Object.values(d.gc).flat().length>20;
+let PLBRX=null;
+function plBR(){if(PLBRX===null){PLBRX=false;try{const j=JSON.parse(localStorage.getItem('mtg_br_v1')||'null');if(j&&plBrOK(j.data))PLBRX=j.data}catch(e){}}return PLBRX&&PLBRX.updated>=PLBR0.updated?PLBRX:PLBR0}
+const plBanDate=()=>plBR().banlist||'';
+const plDate=s=>{try{return new Date(String(s).slice(0,10)+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}catch(e){return s}};
+const plAddDays=(s,n)=>new Date(Date.parse(s+'T12:00:00Z')+n*864e5).toISOString().slice(0,10);
+const plBrOn=k=>{const F=typeof k==='string'?dfmt(k):k;return !!F&&F.leg==='commander'};
+function plBrSt(){try{return JSON.parse(localStorage.getItem('mtg_br_v1')||'null')||{}}catch(e){return {}}}
+/* Game Changers: Scryfall's is:gamechanger list, saved weekly (force = “Check for updates”) */
+let PLGCT=0;async function plGCRefresh(force){let j=null;try{j=JSON.parse(localStorage.getItem('mtg_gc_v1')||'null')}catch(e){}if(!force&&j&&j.at&&Date.now()-j.at<7*864e5)return;if(Date.now()-PLGCT<(force?5e3:6e5)||!navigator.onLine)return;PLGCT=Date.now();
   const r=await scry('/cards/search?q='+encodeURIComponent('is:gamechanger')+'&unique=cards&order=name').catch(()=>null);
-  if(r&&r.data&&r.data.length>20){try{localStorage.setItem('mtg_gc_v1',JSON.stringify({at:Date.now(),list:r.data.map(x=>x.name)}))}catch(e){}if(V.view==='decks'&&V.deck!=null&&V.plBOpen&&!$('#modal').classList.contains('open'))render()}}
-/* well-known two-card combos (not a complete list) */
+  if(r&&r.data&&r.data.length>20&&!r.has_more){const fast=r.data.filter(x=>/\b(Land|Artifact)\b/.test(x.type_line||'')&&/\badd \{|\badds? (one|two|three) mana\b|\bmana of any\b/i.test(x.oracle_text||(x.card_faces||[]).map(f=>f.oracle_text).join(' '))).map(x=>x.name);
+    const list=r.data.map(x=>x.name),changed=!j||JSON.stringify(j.list)!==JSON.stringify(list);try{localStorage.setItem('mtg_gc_v1',JSON.stringify({at:Date.now(),list,fast}))}catch(e){}if(changed)plBrRe()}}
+/* the rules file (brackets.json) from GitHub Pages: weekly, daily once the planned update date has passed */
+let PLBRT=0;
+async function plBrRefresh(force){const st=plBrSt(),R=plBR(),due=force||!st.at||Date.now()-st.at>7*864e5||(today()>=(R.next||'9')&&Date.now()-st.at>864e5);
+  plGCRefresh(force);if(!due||!navigator.onLine||Date.now()-PLBRT<(force?3e3:6e5))return null;PLBRT=Date.now();
+  let j=null;const u=PLBRURL+'?t='+Date.now(),H=typeof isNative==='function'&&isNative()&&window.Capacitor?.Plugins?.CapacitorHttp;
+  if(H){try{const r=await H.get({url:u,responseType:'json'});if(r&&r.status===200)j=typeof r.data==='string'?JSON.parse(r.data):r.data}catch(e){}}
+  if(!plBrOK(j)){j=null;try{const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),20000),r=await fetch(u,{signal:ctl.signal,cache:'no-store'});clearTimeout(t);if(r.ok)j=await r.json()}catch(e){}}
+  if(!plBrOK(j))return false;const old=R.updated,oldBan=R.banlist||'';
+  try{localStorage.setItem('mtg_br_v1',JSON.stringify({at:Date.now(),data:j}))}catch(e){}PLBRX=j;const N=plBR();
+  if(N.updated>old){toast(`Commander bracket rules updated (${plDate(N.updated)})`);if((N.banlist||'')>oldBan&&typeof fetchLegal==='function')fetchLegal().then(()=>plBrRe());plBrRe()}return true}
+function plBrRe(){if(!$('#modal')||$('#modal').classList.contains('open'))return;if(V.view==='decks'&&V.deck!=null&&!V.dedit&&V.opt==null)render();else if(V.view==='more'&&V.sub==='formats')render()}
+/* every Game Changer → {name, cat, guess}; add = names only Scryfall has (newer than the rules file), drop = names Scryfall no longer lists */
+function plGCInfo(){const R=plBR(),cat={};Object.entries(R.gc).forEach(([k,a])=>(a||[]).forEach(n=>cat[norm(n)]={name:n,cat:k}));const add=[],drop=[];
+  let sc=null;try{sc=JSON.parse(localStorage.getItem('mtg_gc_v1')||'null')}catch(e){}
+  if(sc&&sc.list&&sc.list.length>20&&sc.at&&new Date(sc.at).toISOString().slice(0,10)>=plAddDays(R.updated,2)){const sn=new Set(sc.list.map(norm));
+    sc.list.forEach(n=>{if(!cat[norm(n)]){cat[norm(n)]={name:n,cat:(sc.fast||[]).includes(n)?'fast':'new',guess:true};add.push(n)}});
+    Object.keys(cat).forEach(k=>{if(!sn.has(k)){drop.push(cat[k].name);delete cat[k]}})}
+  return {R,cat,add,drop}}
+const plGC=()=>Object.values(plGCInfo().cat).map(x=>x.name);
+function plGCTag(n){const x=plGCInfo().cat[norm(n)];return x?' | GAME CHANGER'+(x.cat==='fast'?' (fast mana)':''):''}
+/* well-known two-card combos (not a complete list); brackets.json may carry its own `combos` */
 const PLCOMBO=[["Thassa's Oracle","Demonic Consultation"],["Thassa's Oracle","Tainted Pact"],["Laboratory Maniac","Demonic Consultation"],["Jace, Wielder of Mysteries","Demonic Consultation"],["Isochron Scepter","Dramatic Reversal"],["Heliod, Sun-Crowned","Walking Ballista"],["Kiki-Jiki, Mirror Breaker","Zealous Conscripts"],["Kiki-Jiki, Mirror Breaker","Pestermite"],["Kiki-Jiki, Mirror Breaker","Deceiver Exarch"],["Kiki-Jiki, Mirror Breaker","Felidar Guardian"],["Splinter Twin","Pestermite"],["Splinter Twin","Deceiver Exarch"],["Exquisite Blood","Sanguine Bond"],["Exquisite Blood","Vito, Thorn of the Dusk Rose"],["Mikaeus, the Unhallowed","Triskelion"],["Devoted Druid","Vizier of Remedies"],["Food Chain","Squee, the Immortal"],["Food Chain","Eternal Scourge"],["Niv-Mizzet, Parun","Curiosity"],["Niv-Mizzet, the Firemind","Curiosity"],["Grim Monolith","Power Artifact"],["Basalt Monolith","Power Artifact"],["Basalt Monolith","Rings of Brighthearth"],["Kinnan, Bonder Prodigy","Basalt Monolith"],["Dualcaster Mage","Twinflame"],["Dualcaster Mage","Heat Shimmer"],["Peregrine Drake","Deadeye Navigator"],["Palinchron","Deadeye Navigator"],["Worldgorger Dragon","Animate Dead"],["Sword of the Meek","Thopter Foundry"],["Professor Onyx","Chain of Smog"],["Bloom Tender","Freed from the Real"],["Ashaya, Soul of the Wild","Quirion Ranger"],["Earthcraft","Squirrel Nest"],["Painter's Servant","Grindstone"],["Bloodchief Ascension","Mindcrank"],["Duskmantle Guildmage","Mindcrank"],["Saheeli Rai","Felidar Guardian"],["Godo, Bandit Warlord","Helm of the Host"],["Auriok Salvagers","Lion's Eye Diamond"],["Aggravated Assault","Sword of Feast and Famine"],["Underworld Breach","Lion's Eye Diamond"]];
-function plBracket(i){const d=D.decks[i],names=new Set(fxDeckCards(i).filter(e=>fxMainQ(e)>0).map(e=>norm(e.name)));if(d.commander)names.add(norm(d.commander));
-  const has=n=>names.has(norm(n)),gc=plGC().filter(has),combos=PLCOMBO.filter(([a,b])=>has(a)&&has(b)),L=plMain(i).map(x=>x.c);if(d.commander&&!L.some(c=>norm(c.name)===norm(d.commander)))L.push(plCardOf(d.commander));
-  const tut=L.filter(c=>{const t=plTxt(c);return /search your library for (?:a|an|up to \w+) (?!basic)(?![^.]*\bland\b)[^.]*cards?/i.test(t)&&!plIsLand(c)}).map(c=>c.name),
-    mld=L.filter(c=>/destroy all lands|destroy all (?:non-?basic )?lands|each player sacrifices (?:all|\w+) lands|lands don't untap|exile all lands|return all lands/i.test(plTxt(c))||['Armageddon','Ravages of War','Jokulhaups','Obliterate','Ruination','Sunder','Winter Orb','Static Orb','Back to Basics','Blood Moon','Epicenter','Catastrophe','Decree of Annihilation','Worldfire','Rising Waters'].includes(c.name)).map(c=>c.name),
-    ext=L.filter(c=>/take an extra turn|takes? an additional turn/i.test(plTxt(c))).map(c=>c.name);
-  let b=2;const why=[];if(gc.length){b=3;why.push(`${gc.length} Game Changer${gc.length>1?'s':''}`)}
-  if(ext.length>1&&b<3){b=3;why.push(`${ext.length} extra-turn cards (bracket 2 doesn’t chain extra turns)`)}
-  if(tut.length>3&&b<3){b=3;why.push(`${tut.length} tutors`)}
-  if(gc.length>3){b=4;why.length=0;why.push(`${gc.length} Game Changers (more than 3)`)}
-  if(mld.length){b=4;why.push('mass land denial')}if(combos.length){b=4;why.push(`${combos.length} two-card combo${combos.length>1?'s':''}`)}
-  if(!why.length)why.push('no Game Changers, mass land denial or known two-card combos');return {b,why,gc,combos,tut,mld,ext}}
-const PLBN={1:'Exhibition',2:'Core',3:'Upgraded',4:'Optimized',5:'cEDH'};
-function plBracketBox(i){const d=D.decks[i];if(!d||!isCmdFmt(d.format))return '';if(V.plBOpen)plGCRefresh();const R=plBracket(i),li=(a,f)=>a.length?a.map(n=>f?f(n):cl(n)).join(', '):'<span class="mut">none</span>';
-  return `<details class="g" ${V.plBOpen?'open':''} ontoggle="V.plBOpen=this.open;if(this.open)plGCRefresh()"><summary>⚖ Power bracket: about <b>${R.b} (${PLBN[R.b]})</b></summary>
-  <p style="margin:6px 0">Estimate: <b>bracket ${R.b}${R.b===2?' or 1':R.b===4?' or 5':''}</b> because of ${esc(R.why.join(', '))}.</p>
-  <div class="kv"><span>Game Changers (${R.gc.length})</span><b style="font-weight:400;text-align:right">${li(R.gc)}</b></div>
-  <div class="kv"><span>Two-card combos</span><b style="font-weight:400;text-align:right">${R.combos.length?R.combos.map(([a,b])=>cl(a)+' + '+cl(b)).join('<br>'):'<span class="mut">none found</span>'}</b></div>
-  <div class="kv"><span>Tutors (${R.tut.length})</span><b style="font-weight:400;text-align:right">${li(R.tut)}</b></div>
-  <div class="kv"><span>Mass land denial</span><b style="font-weight:400;text-align:right">${li(R.mld)}</b></div>
-  <div class="kv"><span>Extra turns</span><b style="font-weight:400;text-align:right">${li(R.ext)}</b></div>
-  <p class="mut" style="font-size:12px">Brackets: 1 Exhibition and 2 Core have no Game Changers; 3 Upgraded allows up to 3; 4 Optimized and 5 cEDH have no limits. Brackets 1–3 also avoid mass land denial and chained extra turns, and 1–2 avoid two-card combos. Bracket 1 (theme decks) and 5 (tournament decks) depend on intent, so the app can’t tell them from 2 and 4. The combo list holds well-known combos only.</p></details>`}
+const PLMLD=['Armageddon','Ravages of War','Jokulhaups','Obliterate','Ruination','Sunder','Winter Orb','Static Orb','Back to Basics','Blood Moon','Magus of the Moon','Epicenter','Catastrophe','Decree of Annihilation','Worldfire','Rising Waters','Boom // Bust','Tectonic Break','Global Ruin','Wildfire','Burning of Xinye','Destructive Force','Impending Disaster','Numot, the Devastator'];
+/* cards = card objects of the main deck (commander included or given as cmd) → which brackets the list fits and why not */
+function plBrEval(cards,cmd){const I=plGCInfo(),R=I.R,L=[...cards];if(cmd&&!L.some(c=>norm(c.name)===norm(cmd)))L.push(plCardOf(cmd));
+  const names=new Set(L.map(c=>norm(c.name))),has=n=>names.has(norm(n)),seen=new Set(),gc=[];
+  L.forEach(c=>{const k=norm(c.name),x=I.cat[k];if(x&&!seen.has(k)){seen.add(k);gc.push(x)}});
+  const fast=gc.filter(x=>x.cat==='fast'),combos=(Array.isArray(R.combos)?R.combos:PLCOMBO).filter(([a,b])=>has(a)&&has(b)),
+    tut=L.filter(c=>{const t=plTxt(c);return /search your library for (?:a|an|up to \w+) (?!basic)(?![^.]*\bland\b)[^.]*cards?/i.test(t)&&!plIsLand(c)}).map(c=>c.name),
+    mld=L.filter(c=>/destroy all lands|destroy all (?:non-?basic )?lands|each player sacrifices (?:all|\w+) lands|lands don't untap|exile all lands|return all lands/i.test(plTxt(c))||PLMLD.includes(c.name)).map(c=>c.name),
+    ext=L.filter(c=>/take an extra turn|takes? an additional turn|extra turns? after this one/i.test(plTxt(c))).map(c=>c.name);
+  const fits=R.brackets.map(B=>{const why=[];
+    if(B.gc>=0&&gc.length>B.gc)why.push(B.gc?`${gc.length} Game Changers (max ${B.gc})`:`${fxPl(gc.length,'Game Changer')} (none allowed)`);
+    if(B.gc!==0&&B.fast>=0&&fast.length>B.fast)why.push(B.fast?`${fast.length} fast-mana Game Changers (max ${B.fast})`:`fast-mana Game Changer${fast.length>1?'s':''} (none allowed): ${fast.map(x=>x.name).join(', ')}`);
+    if(!B.combo&&combos.length)why.push(`${fxPl(combos.length,'two-card combo')}: ${combos.map(([a,b])=>a+' + '+b).join('; ')}`);
+    if(!B.xt&&ext.length>1)why.push(`${ext.length} extra-turn cards (plans more than one extra turn)`);
+    if(!B.mld&&mld.length)why.push(`mass land denial: ${mld.join(', ')}`);
+    return {B,why}});
+  const fit=fits.find(f=>!f.why.length&&f.B.n>=2)||fits.find(f=>!f.why.length)||fits[fits.length-1];
+  return {b:fit.B.n,B:fit.B,fits,gc,fast,combos,tut,mld,ext,I}}
+function plBracket(i){const d=D.decks[i];return plBrEval(plMain(i).map(x=>x.c),d&&d.commander)}
+const plBrName=n=>{const B=plBR().brackets.find(x=>x.n===+n);return B?`${B.n} · ${B.name}`:String(n)};
+const plBrLow=E=>{const B=E.B,R=E.I.R,lo=R.brackets.find(x=>x.n===B.n-1),hi=R.brackets.find(x=>x.n===B.n+1);
+  return B.n===2&&lo&&!E.fits[0].why.length?` — or ${plBrName(1)} if it’s a theme deck built for fun`:B.n===4&&hi?` — or ${plBrName(5)} if it’s tuned for competitive play`:''};
+/* limits of one bracket in plain words */
+function plBrRules(B){if(B.gc<0&&B.combo&&B.xt&&B.mld)return ['No restrictions'];
+  return [B.gc<0?'Any number of Game Changers':B.gc?`Up to ${B.gc} Game Changers${B.fast===0?', none of them fast mana':B.fast>0?` (up to ${B.fast} fast mana)`:''}`:'No Game Changers',
+    B.combo?'Two-card combos allowed':'No two-card combos',B.xt?'Extra turns allowed':'No plans for more than one extra turn',B.mld?'Mass land denial allowed':'No mass land denial']}
+/* rules version line + Check for updates + warnings (shared by the deck box and the Formats guide) */
+function plBrFoot(){const I=plGCInfo(),R=I.R,st=plBrSt(),late=R.next&&today()>plAddDays(R.next,10);
+  return `<p class="mut" style="font-size:12px;margin:8px 0 4px">Rules: official WotC Commander Brackets, update of <b>${esc(plDate(R.updated))}</b>${R.next?` · next planned update ${esc(plDate(R.next))}`:''}${st.at?` · last checked ${esc(plDate(new Date(st.at).toISOString()))}`:''}. The app checks for new rules every week (every day once a planned update date has passed) and follows Scryfall’s Game Changers list.</p>
+  ${late?`<p style="font-size:12px;margin:4px 0;color:#f39c12">⚠ WotC planned an update for ${esc(plDate(R.next))}; the app hasn’t received new rules yet. The Game Changers list still follows Scryfall.</p>`:''}
+  ${I.add.length?`<p style="font-size:12px;margin:4px 0;color:#f39c12">New on Scryfall’s Game Changers list (category guessed): ${I.add.map(n=>cl(n)).join(', ')}</p>`:''}${I.drop.length?`<p class="mut" style="font-size:12px;margin:4px 0">No longer Game Changers on Scryfall: ${esc(I.drop.join(', '))}</p>`:''}
+  <div class="row" style="margin:4px 0"><button style="flex:0 0 auto" onclick="plBrCheckNow()">↻ Check for updates</button><a href="${esc(R.src)}" target="_blank" rel="noopener" style="align-self:center;font-size:13px">WotC article ↗</a></div>`}
+async function plBrCheckNow(){if(!navigator.onLine)return toast('No internet connection — try again later');toast('Checking for new bracket rules…');const old=plBR().updated,ok=await plBrRefresh(true);await new Promise(r=>setTimeout(r,1500));
+  if(plBR().updated===old)toast(ok===false?'Couldn’t reach the rules file — using the rules from '+plDate(old):'Up to date — rules from '+plDate(old));render()}
+/* Game Changers grouped by category; mark = names in the deck */
+function plGCList(mark){const I=plGCInfo(),R=I.R,by={};Object.values(I.cat).forEach(x=>(by[x.cat]=by[x.cat]||[]).push(x));const cats={...R.cats,new:'New (category not known yet)'};
+  return Object.keys(cats).filter(k=>by[k]).map(k=>`<div class="kv"><span>${esc(cats[k])} (${by[k].length})</span><b style="font-weight:400;text-align:right">${by[k].sort((a,b)=>a.name.localeCompare(b.name)).map(x=>mark&&mark.has(norm(x.name))?`<b>${cl(x.name)}</b>`:cl(x.name)).join(', ')}</b></div>`).join('')}
+/* one row per bracket: ✓ fits / ✗ why not (E = plBrEval result, or null for the plain rules) */
+function plBrTable(E){const R=plBR();return R.brackets.map(B=>{const f=E&&E.fits.find(x=>x.B.n===B.n),me=E&&E.b===B.n;
+  return `<div class="kv" style="align-items:flex-start;${me?'border-left:3px solid var(--gold);padding-left:8px':''}"><span><b>${B.n} · ${esc(B.name)}</b>${B.turns?`<br><span class="mut" style="font-size:12px">about ${B.turns}+ turns before anyone expects to lose</span>`:''}${E?'':`<br><span class="mut" style="font-size:12px">${esc(B.about||'')}</span>`}</span><span style="text-align:right;font-size:13px;max-width:60%">${E?(f.why.length?`<span style="color:#f39c12">✗ ${f.why.map(esc).join('<br>✗ ')}</span>`:'<span style="color:#2ecc71">✓ fits</span>'):plBrRules(B).map(esc).join('<br>')}</span></div>`}).join('')}
+function plBracketBox(i){const d=D.decks[i];if(!d||!plBrOn(d.format))return '';if(V.plBOpen)plBrRefresh();const E=plBracket(i),R=E.I.R,mark=new Set(E.gc.map(x=>norm(x.name))),li=a=>a.length?a.map(n=>cl(n)).join(', '):'<span class="mut">none</span>';
+  return `<details class="g" ${V.plBOpen?'open':''} ontoggle="V.plBOpen=this.open;if(this.open)plBrRefresh()"><summary>⚖ Commander bracket: <b>${esc(plBrName(E.b))}</b></summary>
+  <p style="margin:6px 0">This deck fits <b>bracket ${esc(plBrName(E.b))}</b>${esc(plBrLow(E))}. ${E.b>2?`It can’t go lower because of: ${esc(E.fits.find(f=>f.B.n===E.b-1).why.join('; '))}.`:'No Game Changers, two-card combos, mass land denial or multiple extra turns found.'}</p>
+  ${plBrTable(E)}
+  <h4 style="margin:10px 0 2px">What the app found</h4>
+  <div class="kv"><span>Game Changers (${E.gc.length})</span><b style="font-weight:400;text-align:right">${E.gc.length?E.gc.map(x=>cl(x.name)+`<span class="mut" style="font-size:11px"> ${esc((R.cats||{})[x.cat]||'new')}${x.guess?' (guessed)':''}</span>`).join('<br>'):'<span class="mut">none</span>'}</b></div>
+  <div class="kv"><span>Fast mana Game Changers</span><b style="font-weight:400;text-align:right">${li(E.fast.map(x=>x.name))}</b></div>
+  <div class="kv"><span>Two-card combos</span><b style="font-weight:400;text-align:right">${E.combos.length?E.combos.map(([a,b])=>cl(a)+' + '+cl(b)).join('<br>'):'<span class="mut">none found</span>'}</b></div>
+  <div class="kv"><span>Extra-turn cards</span><b style="font-weight:400;text-align:right">${li(E.ext)}</b></div>
+  <div class="kv"><span>Mass land denial</span><b style="font-weight:400;text-align:right">${li(E.mld)}</b></div>
+  <div class="kv"><span>Tutors <span class="mut" style="font-size:11px">(info only)</span></span><b style="font-weight:400;text-align:right">${li(E.tut)}</b></div>
+  <details style="margin-top:6px"><summary class="mut">All Game Changers (${Object.keys(E.I.cat).length}) — the ones in this deck in bold</summary>${plGCList(mark)}</details>
+  <p class="mut" style="font-size:12px">Bracket 1 vs 2 and 4 vs 5 depend on what the deck is built for, so the app shows the lower one. The combo list holds well-known two-card combos only — check unusual ones yourself.</p>${plBrFoot()}</details>`}
+/* Formats guide → Commander: the whole bracket breakdown */
+function plBrGuide(){plBrRefresh();const R=plBR();
+  return `<div class="sec fmt"><h3 style="margin:4px 0 6px">⚖ Commander brackets</h3><p style="margin:0 0 8px">Wizards of the Coast sorts Commander decks into 5 brackets so a table can agree on how strong decks should be before playing. Every Commander deck page shows which bracket it fits.</p>
+  ${plBrTable(null)}
+  <h4 style="margin:12px 0 2px">Game Changers</h4><p class="mut" style="margin:0 0 4px;font-size:13px">Cards that swing games so much that they’re limited by bracket. “Permanent fast mana” Game Changers count separately in brackets 3 and 4.</p>${plGCList()}
+  <h4 style="margin:12px 0 2px">Good to know</h4><ul style="margin:4px 0 0;padding-left:18px">${(R.notes||[]).map(n=>`<li>${esc(n)}</li>`).join('')}</ul>
+  ${R.changes?`<p class="mut" style="font-size:12px;margin:8px 0 0"><b>Latest changes</b> — ${esc(R.changes)}</p>`:''}${plBrFoot()}</div>`}
+/* Deck Generator / Optimize: target bracket picker, prompt block, check box and follow-up text (v = 'G' | 'OPT') */
+function plBrPick(v,cur){const S=v==='G'?G:OPT,R=plBR(),val=S.br||'';
+  return `<label>Commander bracket</label><select onchange="${v}.br=+this.value||'';${v==='G'?'fxGenKeep();G.res=null;':'OPT.res=null;'}render()"><option value="" ${val?'':'selected'}>${v==='G'?'Any — let the AI choose (it says which one)':`Keep its current bracket (${esc(plBrName(cur))})`}</option>${R.brackets.map(B=>`<option value="${B.n}" ${+val===B.n?'selected':''}>${esc(plBrName(B.n))} — ${esc(plBrRules(B).join(', ').toLowerCase())}</option>`).join('')}</select>
+  <p class="mut" style="font-size:12px;margin:4px 0 0">The AI gets the official bracket rules and the Game Changers list; the app checks its answer. <button style="padding:2px 8px" onclick="openM(plBrGuide()+'<button onclick=&quot;closeM()&quot;>Close</button>')">What are brackets?</button></p>`}
+const plBrTarget=v=>v==='G'?(+G.br||0):(+OPT.br||(OPT.res&&OPT.res.br0)||OPT.br0||0);
+function plBrAIText(t,cur){const R=plBR(),I=plGCInfo(),B=t?R.brackets.find(x=>x.n===t):null,by={};Object.values(I.cat).forEach(x=>(by[x.cat]=by[x.cat]||[]).push(x.name));const cats={...R.cats,new:'Other'};
+  return `\n\nCOMMANDER BRACKET (official Wizards of the Coast Commander Brackets, update of ${plDate(R.updated)}):
+${R.brackets.map(b=>`- Bracket ${b.n} ${b.name}${b.turns?` (players expect about ${b.turns}+ turns before anyone loses)`:''}: ${plBrRules(b).join('; ')}.`).join('\n')}
+- Game Changers (marked GAME CHANGER in my card lists): ${Object.keys(cats).filter(k=>by[k]).map(k=>`${cats[k]}: ${by[k].join(', ')}`).join(' | ')}.
+- “Fast mana” = the Permanent fast mana Game Changers. Sol Ring is fine in every bracket. A two-card combo = two cards that together win the game or make an infinite loop.
+${B?`BUILD FOR BRACKET ${B.n} (${B.name}) and follow its limits exactly${cur&&cur!==t?` — the deck is bracket ${cur} now, so ${cur>t?'take out what breaks bracket '+t+' and replace it with cards that fit':'you may add stronger cards up to bracket '+t+'’s limits'}`:''}. Don’t use cards that would push the deck into a higher bracket, even if they’re stronger.`:'No target bracket was chosen: build what fits the theme.'}
+In the explanation after ---, say which bracket the deck fits and list the Game Changers it uses.`}
+function plBrCheckBox(v){const S=v==='G'?G:OPT,r=S.res,E=r&&r.br;if(!E)return '';const t=plBrTarget(v),over=t&&E.b>t,f=t?E.fits.find(x=>x.B.n===t):null;
+  return `<div class="sec" style="margin:10px 0;${over?'border-color:#f39c12':''}"><h4 style="margin:0 0 4px">⚖ Bracket check</h4>
+  <p style="margin:0 0 4px">${v==='G'?'This list':'After these changes the deck'} fits <b>bracket ${esc(plBrName(E.b))}</b>${t?` — you asked for <b>${esc(plBrName(t))}</b>`:''}.</p>
+  ${over?`<div class="warn" style="margin:4px 0">Too strong for bracket ${t}: ${esc(f.why.join('; '))}. The follow-up below asks the AI to fix it — tap “✨ Ask the AI again” (or “📋 Copy follow-up”).</div>`:t&&E.b<t?`<p class="mut" style="font-size:13px;margin:0">That’s below your target, which is fine — brackets are limits, not goals.</p>`:t?'<p style="color:#2ecc71;margin:0;font-size:13px">✓ Within your bracket.</p>':''}
+  <p class="mut" style="font-size:12px;margin:4px 0 0">Game Changers: ${E.gc.length?E.gc.map(x=>esc(x.name)+(x.cat==='fast'?' (fast mana)':'')).join(', '):'none'}${E.combos.length?` · two-card combos: ${esc(E.combos.map(([a,b])=>a+' + '+b).join('; '))}`:''}</p></div>`}
+function plBrFuText(v){const S=v==='G'?G:OPT,E=S.res&&S.res.br;if(!E)return '';const t=plBrTarget(v),f=t?E.fits.find(x=>x.B.n===t):null;
+  if(t&&E.b>t)return `\nBRACKET CHECK (by the app): I want bracket ${plBrName(t)}, but the list is bracket ${plBrName(E.b)} because of: ${f.why.join('; ')}. Replace those cards with cards that fit bracket ${t} and the plan.`;
+  return `\nBRACKET CHECK (by the app): the list fits bracket ${plBrName(E.b)}${t?` — keep it within bracket ${t}`:''}. Game Changers in it: ${E.gc.map(x=>x.name).join(', ')||'none'}.`}
+setTimeout(()=>{try{plBrRefresh()}catch(e){}},12000);
 
 /* =====================================================================
    8. SHOPPING LIST: wishlist + missing cards in one cart  (More → 🛒 Shopping list)
