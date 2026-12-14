@@ -373,9 +373,10 @@ function plTokBox(i){const d=D.decks[i];if(!d)return '';const R=plTokens(i),n=Ob
    WotC Commander Brackets — each bracket's limits, the Game Changers by category —
    and keeps them up to date).
    Rules: built-in copy PLBR0 (WotC update of Dec 14, 2026) + brackets.json in the
-   repo root (same shape), fetched from GitHub Pages weekly and daily once a planned
-   WotC update date (`next`) has passed; the newer `updated` wins (stored in
-   mtg_br_v1). Game Changers also follow Scryfall's is:gamechanger list (mtg_gc_v1)
+   repo root (same shape), which a daily GitHub job (.github/workflows/brackets.yml,
+   scripts/brackets-update.js + brackets-read.js) refreshes from the Wizards article;
+   the app downloads it about once a day (raw.githubusercontent.com, then GitHub Pages);
+   the newer `updated` wins (stored in mtg_br_v1). Game Changers also follow Scryfall's is:gamechanger list (mtg_gc_v1)
    once it was fetched 2+ days after the rules file's date (new names → category
    guessed). `banlist` = date of the latest Commander ban-list change: cards whose
    legality was checked before it are re-checked (fetchLegal).
@@ -398,7 +399,7 @@ const PLBR0={v:1,updated:'2026-12-14',banlist:'2026-12-14',next:'2027-03-08',src
   combo:['Ad Nauseam','Displacer Kitten',"Thassa's Oracle",'Underworld Breach']},
  notes:['Each bracket applies unless the players agree otherwise — talk about it before the game.','Every Commander deck may play a Sol Ring; it isn’t a Game Changer.','Extra turns: one extra-turn card is fine everywhere. Brackets 1–3 just shouldn’t plan to take more than one extra turn.','A two-card combo that only happens with an opponent’s card or by accident doesn’t count — but in brackets 1–3, don’t win with it.','Tutors are no longer limited on their own; only the tutors on the Game Changers list count.'],
  changes:'Dec 14, 2026: brackets renamed (2 Battlecruiser, 3 Clash, 4 High-Power, 5 Unlimited — old 4 and 5 merged); bracket 3 bans fast-mana Game Changers and all two-card combos; bracket 4 allows up to 6 Game Changers (3 fast mana). Griselbrand and Sylvan Primordial unbanned and added as Game Changers, with Entomb, Demonic Consultation, Tainted Pact, Displacer Kitten, Mana Drain, Mox Opal, Mox Amber and Gemstone Caverns. Biorhythm, Coalition Victory, Consecrated Sphinx and Panoptic Mirror are no longer Game Changers.'};
-const PLBRURL='https://dakeera.github.io/mtg-collection/brackets.json';
+const PLBRURLS=['https://raw.githubusercontent.com/Dakeera/mtg-collection/main/brackets.json','https://dakeera.github.io/mtg-collection/brackets.json'];
 const plBrOK=d=>!!d&&Array.isArray(d.brackets)&&d.brackets.length>=3&&d.brackets.every(b=>b&&b.n&&b.name)&&!!d.gc&&typeof d.updated==='string'&&/^\d{4}-\d\d-\d\d$/.test(d.updated)&&Object.values(d.gc).flat().length>20;
 let PLBRX=null;
 function plBR(){if(PLBRX===null){PLBRX=false;try{const j=JSON.parse(localStorage.getItem('mtg_br_v1')||'null');if(j&&plBrOK(j.data))PLBRX=j.data}catch(e){}}return PLBRX&&PLBRX.updated>=PLBR0.updated?PLBRX:PLBR0}
@@ -414,11 +415,12 @@ let PLGCT=0;async function plGCRefresh(force){let j=null;try{j=JSON.parse(localS
     const list=r.data.map(x=>x.name),changed=!j||JSON.stringify(j.list)!==JSON.stringify(list);try{localStorage.setItem('mtg_gc_v1',JSON.stringify({at:Date.now(),list,fast}))}catch(e){}if(changed)plBrRe()}}
 /* the rules file (brackets.json) from GitHub Pages: weekly, daily once the planned update date has passed */
 let PLBRT=0;
-async function plBrRefresh(force){const st=plBrSt(),R=plBR(),due=force||!st.at||Date.now()-st.at>7*864e5||(today()>=(R.next||'9')&&Date.now()-st.at>864e5);
+async function plBrRefresh(force){const st=plBrSt(),R=plBR(),due=force||!st.at||Date.now()-st.at>20*36e5;
   plGCRefresh(force);if(!due||!navigator.onLine||Date.now()-PLBRT<(force?3e3:6e5))return null;PLBRT=Date.now();
-  let j=null;const u=PLBRURL+'?t='+Date.now(),H=typeof isNative==='function'&&isNative()&&window.Capacitor?.Plugins?.CapacitorHttp;
-  if(H){try{const r=await H.get({url:u,responseType:'json'});if(r&&r.status===200)j=typeof r.data==='string'?JSON.parse(r.data):r.data}catch(e){}}
-  if(!plBrOK(j)){j=null;try{const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),20000),r=await fetch(u,{signal:ctl.signal,cache:'no-store'});clearTimeout(t);if(r.ok)j=await r.json()}catch(e){}}
+  let j=null;const H=typeof isNative==='function'&&isNative()&&window.Capacitor?.Plugins?.CapacitorHttp;
+  for(const base of PLBRURLS){if(plBrOK(j))break;j=null;const u=base+'?t='+Date.now();
+    if(H){try{const r=await H.get({url:u,responseType:'json'});if(r&&r.status===200)j=typeof r.data==='string'?JSON.parse(r.data):r.data}catch(e){}}
+    if(!plBrOK(j)){j=null;try{const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),20000),r=await fetch(u,{signal:ctl.signal,cache:'no-store'});clearTimeout(t);if(r.ok)j=await r.json()}catch(e){}}}
   if(!plBrOK(j))return false;const old=R.updated,oldBan=R.banlist||'';
   try{localStorage.setItem('mtg_br_v1',JSON.stringify({at:Date.now(),data:j}))}catch(e){}PLBRX=j;const N=plBR();
   if(N.updated>old){toast(`Commander bracket rules updated (${plDate(N.updated)})`);if((N.banlist||'')>oldBan&&typeof fetchLegal==='function')fetchLegal().then(()=>plBrRe());plBrRe()}return true}
@@ -462,7 +464,7 @@ function plBrRules(B){if(B.gc<0&&B.combo&&B.xt&&B.mld)return ['No restrictions']
     B.combo?'Two-card combos allowed':'No two-card combos',B.xt?'Extra turns allowed':'No plans for more than one extra turn',B.mld?'Mass land denial allowed':'No mass land denial']}
 /* rules version line + Check for updates + warnings (shared by the deck box and the Formats guide) */
 function plBrFoot(){const I=plGCInfo(),R=I.R,st=plBrSt(),late=R.next&&today()>plAddDays(R.next,10);
-  return `<p class="mut" style="font-size:12px;margin:8px 0 4px">Rules: official WotC Commander Brackets, update of <b>${esc(plDate(R.updated))}</b>${R.next?` · next planned update ${esc(plDate(R.next))}`:''}${st.at?` · last checked ${esc(plDate(new Date(st.at).toISOString()))}`:''}. The app checks for new rules every week (every day once a planned update date has passed) and follows Scryfall’s Game Changers list.</p>
+  return `<p class="mut" style="font-size:12px;margin:8px 0 4px">Rules: official WotC Commander Brackets, update of <b>${esc(plDate(R.updated))}</b>${R.next?` · next planned update ${esc(plDate(R.next))}`:''}${st.at?` · last checked ${esc(plDate(new Date(st.at).toISOString()))}`:''}. Wizards’ site is checked for new bracket articles every day, and the app picks up new rules on its own (it looks once a day) — no app update needed. The Game Changers list also follows Scryfall.${R.auto?' These rules were read automatically from the Wizards article.':''}</p>
   ${late?`<p style="font-size:12px;margin:4px 0;color:#f39c12">⚠ WotC planned an update for ${esc(plDate(R.next))}; the app hasn’t received new rules yet. The Game Changers list still follows Scryfall.</p>`:''}
   ${I.add.length?`<p style="font-size:12px;margin:4px 0;color:#f39c12">New on Scryfall’s Game Changers list (category guessed): ${I.add.map(n=>cl(n)).join(', ')}</p>`:''}${I.drop.length?`<p class="mut" style="font-size:12px;margin:4px 0">No longer Game Changers on Scryfall: ${esc(I.drop.join(', '))}</p>`:''}
   <div class="row" style="margin:4px 0"><button style="flex:0 0 auto" onclick="plBrCheckNow()">↻ Check for updates</button><a href="${esc(R.src)}" target="_blank" rel="noopener" style="align-self:center;font-size:13px">WotC article ↗</a></div>`}

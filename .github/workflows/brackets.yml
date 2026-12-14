@@ -1,0 +1,33 @@
+name: Commander bracket rules
+# Every day: looks for a new Wizards of the Coast “Commander Brackets … Update” article and, if there is
+# one, reads it into brackets.json. Both the web version and the Android app download that file
+# (from raw.githubusercontent.com), so new rules reach everyone without a new app release.
+# If an article is found but can't be read safely, the job fails (GitHub e-mails the owner) and
+# brackets.json stays as it is. “Run workflow” by hand checks every date since the last update.
+on:
+  schedule:
+    - cron: '23 17 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: brackets
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Look for new bracket rules
+        run: node scripts/brackets-update.js
+        env:
+          FULL: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+      - name: Save the new rules file
+        run: |
+          if git diff --quiet -- brackets.json; then echo "No change."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add brackets.json
+          git commit -m "Commander bracket rules: Wizards update of $(node -p "require('./brackets.json').updated")"
+          git push

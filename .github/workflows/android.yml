@@ -4,6 +4,8 @@ name: Build Android APK
 on:
   push:
     branches: [main]
+    # the daily bracket-rules job only changes brackets.json, which the app downloads by itself — no new APK needed
+    paths-ignore: ['brackets.json']
   workflow_dispatch:
 permissions:
   contents: write
