@@ -33,7 +33,7 @@ button,.btn{cursor:pointer;display:inline-block;text-align:center}.pri{backgroun
 .dft span{cursor:pointer}.tags span.on{background:var(--ac);color:#fff}.cvb{cursor:pointer;border-radius:6px}.cvb.on{outline:2px solid var(--gold)}
 .qbox{aspect-ratio:488/680;width:100%;border:2px dashed var(--mut);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:var(--mut);background:var(--card2)}
 .vf.sv,.vfbtn.sv{color:#d6dbe3;border-color:#c0c6cf}
-#askov{position:fixed;inset:0;z-index:200;background:#000b;display:flex;align-items:center;justify-content:center;padding:16px}.askbox{background:var(--card);border:1px solid var(--card2);border-radius:16px;padding:18px;width:100%;max-width:440px;max-height:85vh;overflow:auto;box-shadow:0 10px 40px #000a}.askbox h3{margin:0 0 8px;font-size:17px;line-height:1.35}.askmsg p{margin:0 0 8px;color:var(--mut);line-height:1.45}.askbox h3+.askmsg p:first-child{margin-top:0}#askin{width:100%;margin:6px 0 4px}.askbt{display:flex;gap:10px;margin-top:12px}.askbt button{flex:1;padding:12px 8px}.askbt .danger.pri{background:#c0392b;border-color:#c0392b;color:#fff}
+#askov{position:fixed;inset:0;z-index:200;background:#000b;display:flex;align-items:center;justify-content:center;padding:16px}.askbox{background:var(--card);border:1px solid var(--card2);border-radius:16px;padding:18px;width:100%;max-width:440px;max-height:85vh;overflow:auto;box-shadow:0 10px 40px #000a}.askbox h3{margin:0 0 8px;font-size:17px;line-height:1.35}.askmsg p{margin:0 0 8px;color:var(--mut);line-height:1.45}.askbox h3+.askmsg p:first-child{margin-top:0}#askin{width:100%;margin:6px 0 4px}.askbt{display:flex;gap:10px;margin-top:12px}.askbt button{flex:1;padding:12px 8px}.askbt.askyn{flex-wrap:wrap}.askyn .askalt,.askyn .askyes{flex:1 1 40%}.askyn .askno{order:3;flex:1 1 100%}.askbt .danger.pri{background:#c0392b;border-color:#c0392b;color:#fff}
 a.btn,a.btn:hover,a.btn:visited{text-decoration:none}
 .statline{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 10px;color:var(--mut);font-size:14px}.statline b{color:var(--tx);font-size:16px}
 .fchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.fchips span{display:inline-flex;align-items:center;gap:4px;background:var(--ac);color:#fff;border-radius:16px;padding:3px 4px 3px 10px;font-size:13px}.fchips button{background:none;border:0;color:#fff;padding:0 6px;font-size:14px;min-height:0}
@@ -145,22 +145,22 @@ details.g{background:var(--card);border-radius:10px;padding:10px 12px;margin:8px
    ask(msg) → Promise<true|false>. Lines "OK = …" / "Cancel = …" in the message become the button labels.
    askText(msg, default) → Promise<string|null>. The phone's back button cancels. */
 let ASKQ=Promise.resolve();
-function askBox(msg,input,def){
-  const run=()=>new Promise(res=>{let txt=String(msg||''),ok='OK',no='Cancel';
-    txt=txt.replace(/^\s*OK\s*=\s*(.+)$/m,(m,a)=>{ok=a.trim();return ''}).replace(/^\s*Cancel\s*=\s*(.+)$/m,(m,a)=>{no=a.trim();return ''}).trim();
+function askBox(msg,input,def,yn){
+  const run=()=>new Promise(res=>{let txt=String(msg||''),ok=yn?'Yes':'OK',no='Cancel',alt='No';
+    txt=txt.replace(/^\s*OK\s*=\s*(.+)$/m,(m,a)=>{ok=a.trim();return ''}).replace(/^\s*Cancel\s*=\s*(.+)$/m,(m,a)=>{no=a.trim();return ''});if(yn)txt=txt.replace(/^\s*No\s*=\s*(.+)$/m,(m,a)=>{alt=a.trim();return ''});txt=txt.trim();
     const cap=s=>s.charAt(0).toUpperCase()+s.slice(1),parts=txt.split(/\n\s*\n/),title=(parts.length>1||parts[0].length<=220)&&parts[0].length<=220?parts.shift():'';
-    {const v=(title||parts[0]||'').match(/^(Delete|Remove|Erase|Add|Save|Use|Mark|Create|Put|Pull|Borrow|Rename|Restore|Replace|Revert|Discard|Forget|Keep|Run|Turn off|Turn on|Change|Update|Send|Ignore|Stop ignoring|Unmark|Take|Make|Leave|Start over|Verify|Include)\b/);if(v&&ok==='OK'&&!input)ok=v[1]}
-    const danger=!input&&/\b(delete|erase|remove|discard|replace|revert|forget|are you sure|really sure)\b/i.test(txt);
+    {const v=(title||parts[0]||'').match(/^(Delete|Remove|Erase|Add|Save|Use|Mark|Create|Put|Pull|Borrow|Rename|Restore|Replace|Revert|Discard|Forget|Keep|Run|Turn off|Turn on|Change|Update|Send|Ignore|Stop ignoring|Unmark|Take|Make|Leave|Start over|Verify|Include)\b/);if(v&&ok==='OK'&&!input&&!yn)ok=v[1]}
+    const danger=!input&&!yn&&/\b(delete|erase|remove|discard|replace|revert|forget|are you sure|really sure)\b/i.test(txt);
     const e=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
     const d=document.createElement('div');d.id='askov';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
-    d.innerHTML=`<div class="askbox">${title?`<h3>${e(title).replace(/\n/g,'<br>')}</h3>`:''}${parts.length?`<div class="askmsg">${parts.map(p=>`<p>${e(p).replace(/\n/g,'<br>')}</p>`).join('')}</div>`:''}${input?`<input id="askin" value="${e(def==null?'':def)}" autocomplete="off">`:''}<div class="askbt"><button class="askno">${e(cap(no))}</button><button class="${danger?'danger ':''}pri askyes">${e(cap(ok))}</button></div></div>`;
+    d.innerHTML=`<div class="askbox">${title?`<h3>${e(title).replace(/\n/g,'<br>')}</h3>`:''}${parts.length?`<div class="askmsg">${parts.map(p=>`<p>${e(p).replace(/\n/g,'<br>')}</p>`).join('')}</div>`:''}${input?`<input id="askin" value="${e(def==null?'':def)}" autocomplete="off">`:''}<div class="askbt${yn?' askyn':''}">${yn?`<button class="askalt">${e(cap(alt))}</button>`:''}<button class="askno">${e(cap(no))}</button><button class="${danger?'danger ':''}pri askyes">${e(cap(ok))}</button></div></div>`;
     const done=v=>{d.remove();document.removeEventListener('keydown',kd,true);res(v)};
-    const yes=()=>done(input?d.querySelector('#askin').value:true),nope=()=>done(input?null:false);
+    const yes=()=>done(input?d.querySelector('#askin').value:true),nope=()=>done(input||yn?null:false);
     const kd=ev=>{if(ev.key==='Escape'){ev.preventDefault();nope()}else if(ev.key==='Enter'&&(input||document.activeElement===d.querySelector('.askyes'))){ev.preventDefault();yes()}};
-    d._no=nope;d.querySelector('.askyes').onclick=yes;d.querySelector('.askno').onclick=nope;d.onclick=ev=>{if(ev.target===d)nope()};
+    d._no=nope;d.querySelector('.askyes').onclick=yes;d.querySelector('.askno').onclick=nope;if(yn)d.querySelector('.askalt').onclick=()=>done(false);d.onclick=ev=>{if(ev.target===d)nope()};
     document.addEventListener('keydown',kd,true);document.body.appendChild(d);setTimeout(()=>{const x=input?d.querySelector('#askin'):d.querySelector('.askyes');x&&x.focus();if(input&&x)x.select()},30)});
   const p=ASKQ.then(run);ASKQ=p.catch(()=>{});return p}
-var ask=m=>askBox(m,false),askText=(m,d)=>askBox(m,true,d);
+var ask=m=>askBox(m,false),askText=(m,d)=>askBox(m,true,d),askYN=m=>askBox(m,false,'',true);/* askYN: Yes → true, No → false, Cancel/back/outside → null */
 
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NS='';const LS='mtg_state_v1'+NS,AS='mtg_art_v1'+NS,BK='mtg_backup_v1'+NS,DY='mtg_dirty_v1'+NS;const EMPTY={cards:[],decks:[],swaps:[],matchups:[],sleeves:['Pink','Purple','Light Pink','Light Blue','Blue','Red','Light Green','Green','Yellow','Orange','White','Black'].map(color=>({color,total:0,deck:'',inUse:0}))};
@@ -516,7 +516,15 @@ function loanBox(d){const out=actLoans().filter(l=>l.from===d.name),inn=actLoans
   else if(why.length)h+=`<div class="redbox"><b class="star">★ Incomplete — ${esc(why.join('; '))}</b></div>`;
   if(inn.length)h+=`<div class="sec"><h4>Borrowed from other decks</h4>${inn.map(l=>`<div class="kv"><span>${cl(l.card)} ×${l.qty} ← ${esc(l.from)}</span><b><button onclick="returnLoan('${l.id}')">Return</button> <button onclick="keepLoan('${l.id}')">Keep</button></b></div>`).join('')}</div>`;
   return h}
-const sleeveOf=d=>D.sleeves.find(s=>s.deck&&s.deck.toLowerCase().startsWith(d.name.toLowerCase()));
+/* a sleeve set's label starts with its deck's name; when several deck names fit (“Goblins” / “Goblins 2”), it belongs to the longest one */
+const sleeveOf=d=>{const n=d.name.toLowerCase();return D.sleeves.find(s=>{const l=(s.deck||'').toLowerCase();return l&&l.startsWith(n)&&!D.decks.some(x=>x.name.length>n.length&&l.startsWith(x.name.toLowerCase()))})};
+/* sleeves when a whole deck leaves (owner request): ask before the final confirmation whether they go with it. Returns null = cancelled, else {s,n,go}; n = sleeves in use on the deck */
+async function sleevesLeave(d,why){const s=sleeveOf(d),n=s?Math.max(0,Math.min(+s.inUse||0,+s.total||0)):0;if(!n)return {s,n:0,go:false};
+  const nm=title(noEmoji(s.color)),go=await askYN(`Are the sleeves going with the deck?\n\n“${d.name}” uses ${fxPl(n,'“'+nm+'” sleeve')}.\n\nYes: ${n===1?'it is':`those ${n} are`} removed from your sleeve inventory (${s.total} → ${s.total-n}).\nNo: you keep ${n===1?'it':'them'}, free for another deck.\n\nOK = Yes, they go too\nNo = No, I keep them\nCancel = Cancel, ${why}`);
+  return go==null?null:{s,n,go}}
+const sleevesNote=v=>!v.n?'':v.go?`${fxPl(v.n,'“'+title(noEmoji(v.s.color))+'” sleeve')} ${v.n===1?'leaves':'leave'} your inventory too.`:`You keep its ${fxPl(v.n,'“'+title(noEmoji(v.s.color))+'” sleeve')}.`;
+/* applies the answer: frees the set, and takes the deck's sleeves out of the inventory when they go with it (logged) */
+function sleevesApply(d,v,why){const s=v.s;if(!s)return;if(v.go){const old=s.total;s.total=Math.max(0,old-v.n);logEdit(d.name,`Sleeves owned (${noEmoji(s.color)}) — ${why}`,old,s.total)}s.deck='';s.inUse=0}
 const target=d=>fmtSize(d.format);
 async function addToDeck(i,name,n,ok,side){
   if(DRAFT&&DRAFT.deck===i&&fxDraftDirty())return fxDraftChg(i,name,n,false,side);DRAFT=null;
@@ -577,9 +585,10 @@ async function mkDeck(){
   save();closeM();if(V.view!=='decks')go('decks');V.deck=D.decks.length-1;render();scrollTo(0,0);
   const cm=D.decks[V.deck].commander&&findCard(D.decks[V.deck].commander);if(cm&&isCmdFmt(f))fxDraftChg(V.deck,cm.name,1);fxBuilder(true);
 }
-async function delDeck(i){const d=D.decks[i];if(!(await ask(`Delete ${d.name}? Cards stay in your collection and its sleeves return to the available pool.`)))return;
-  if(!(await ask(`Are you sure???\n\n“${d.name}” will be deleted for good. This can’t be undone.\n\nOK = delete the deck\nCancel = keep it`)))return;
-  const s=sleeveOf(d);if(s){s.deck='';s.inUse=0}D.decks.splice(i,1);V.deck=null;DRAFT=null;save();render()}
+async function delDeck(i){const d=D.decks[i];if(!(await ask(`Delete ${d.name}? Cards stay in your collection.`)))return;
+  const sv=await sleevesLeave(d,'keep the deck');if(!sv)return;
+  if(!(await ask(`Are you sure???\n\n“${d.name}” will be deleted for good. This can’t be undone.${sv.n?'\n\n'+sleevesNote(sv):''}\n\nOK = delete the deck\nCancel = keep it`)))return;
+  sleevesApply(d,sv,'deck deleted');D.decks.splice(i,1);V.deck=null;DRAFT=null;save();render()}
 
 /* ---------- add card (scan / search → verify → questions → confirm) ---------- */
 const finMap={nonfoil:'Normal',foil:'Foil',etched:'Etched Foil'};

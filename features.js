@@ -893,7 +893,7 @@ async function fxSaveFriend(j,status,opt){await ocLoad();const ex=opt.separate?n
 
 /* ---------- give a deck away (owner request) ----------
    Removes the deck and the copies it physically holds from your collection, and puts the deck (same name) into a person's entry in
-   Other collections — someone already there, or a new “friend” typed by name. Two approvals; the second needs “YES” typed in capitals.
+   Other collections — someone already there, or a new “friend” typed by name. Two approvals with the sleeve question (sleevesLeave) in between; the last needs “YES” typed in capitals.
    Borrowed copies (loans INTO the deck) go back to the deck they came from, copies this deck lent to other decks stay there (the loan
    becomes permanent), and missing/ordered copies (d.miss) were never owned — none of those are given away. */
 let FXGV=null;
@@ -932,10 +932,11 @@ async function fxGiveGo(){if(!FXGV)return;const i=FXGV.i,d=D.decks[i];if(!d)retu
   if(lo.length)lines.push(`Cards this deck lent out stay where they are (the loan becomes permanent): ${lo.map(x=>`${x.lo}× ${x.e.name}`).join(', ')}.`);
   if(ms.length)lines.push(`Missing / ordered cards aren’t yours yet, so they aren’t given: ${ms.map(x=>`${x.ms}× ${x.e.name}`).join(', ')}.`);
   if(!(await ask(`Give “${d.name}” away to ${who}?\n\n${lines.join('\n\n')}\n\nOK = continue\nCancel = keep the deck`)))return;
-  const t=await askText(`Last check — this can’t be undone (only by restoring a backup).\n\nType YES in capital letters to give “${d.name}” and its ${fxPl(n,'card')} to ${who}.`,'');
+  const sv=await sleevesLeave(d,'keep the deck');if(!sv)return;
+  const t=await askText(`Last check — this can’t be undone (only by restoring a backup).\n\nType YES in capital letters to give “${d.name}” and its ${fxPl(n,'card')} to ${who}.${sv.n?' '+sleevesNote(sv):''}`,'');
   if(t!=='YES'){toast(t==null?'Nothing was given away':'You didn’t type YES — nothing was given away');return}
-  await fxGiveApply(i,P,rec,who,nm)}
-async function fxGiveApply(i,P,rec,who,nm){const d=D.decks[i],keep=['name','colors','cost','cmc','type','subtype','power','toughness','text','keywords','finish','set','setName','cn','scryId','art','art2','leg','legAt','price','priceAt','verified','custom','ci'];
+  await fxGiveApply(i,P,rec,who,nm,sv)}
+async function fxGiveApply(i,P,rec,who,nm,sv){const d=D.decks[i],keep=['name','colors','cost','cmc','type','subtype','power','toughness','text','keywords','finish','set','setName','cn','scryId','art','art2','leg','legAt','price','priceAt','verified','custom','ci'];
   const cards=[],imgs={},deck={name:nm,format:d.format||'Casual',commander:d.commander||'',cards:[],tokens:d.tokens||[],info:`Given by ${D.owner||'me'} on ${today()}`};
   P.filter(x=>x.g>0).forEach(x=>{const nmc=x.c?x.c.name:x.e.name;deck.cards.push({name:nmc,qty:x.g,finish:x.e.finish||'Normal',...(x.side?{side:x.side}:{})});
     const o={};if(x.c)keep.forEach(k=>{if(x.c[k]!=null)o[k]=x.c[k]});o.name=nmc;o.qty=x.g;const ex=cards.find(y=>norm(y.name)===norm(nmc));if(ex)ex.qty+=x.g;else cards.push(o);if(x.c&&x.c.custom&&CIMG[x.c.name])imgs[x.c.name]=CIMG[x.c.name]});
@@ -955,7 +956,7 @@ async function fxGiveApply(i,P,rec,who,nm){const d=D.decks[i],keep=['name','colo
     c.qty=Math.max(0,old-x.g);c.finish=finStr(fm);logEdit(c.name,`Given away (deck “${d.name}” → ${who})`,old,c.qty);
     if(c.qty<=0){if(CIMG[c.name]){delete CIMG[c.name];fxImgDel(c.name)}D.acq=D.acq.filter(a=>norm(a.name)!==k);D.cards.splice(D.cards.indexOf(c),1)}
     else{const keepS=Object.keys(want).filter(s=>want[s]>0);if(keepS.length)c.source=cardSources(c).filter(s=>keepS.includes(s)).join(', ')||c.source;if(Array.isArray(c.cps))c.cps=c.cps.slice(0,Math.max(0,c.qty-1))}});
-  const s=sleeveOf(d);if(s){s.deck='';s.inUse=0}D.decks.splice(i,1);IDX=null;V.deck=null;V.dedit=null;DRAFT=null;FXGV=null;save();closeM();render();scrollTo(0,0);
+  sleevesApply(d,sv,`given to ${who}`);D.decks.splice(i,1);IDX=null;V.deck=null;V.dedit=null;DRAFT=null;FXGV=null;save();closeM();render();scrollTo(0,0);
   toast(`🎁 “${d.name}” given to ${who} — find it under More → Other collections`)}
 
 /* ---------- sharing: signed share files and deck links ---------- */
